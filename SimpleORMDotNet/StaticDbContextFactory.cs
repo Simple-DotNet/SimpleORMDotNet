@@ -42,7 +42,7 @@ public static class StaticDbContextFactory
     /// <param name="connectionString">The database connection string.</param>
     /// <param name="databaseType">The database type (defaults to SQLite).</param>
     /// <returns>A new instance of <typeparamref name="TContext"/>.</returns>
-    public static TContext CreateDbContext<TContext>(string connectionString, int databaseType = Core.DatabaseTypes.Sqlite) where TContext : StaticDbContext
+    public static TContext CreateDbContext<TContext>(string connectionString, int databaseType = (int)DatabaseType.Sqlite) where TContext : StaticDbContext
     {
         var options = new DbContextOptions
         {
@@ -69,7 +69,7 @@ public static class StaticDbContextFactory
         string database,
         string user,
         string? password = null,
-        int databaseType = Core.DatabaseTypes.Sqlite) where TContext : StaticDbContext
+        int databaseType = (int)DatabaseType.Sqlite) where TContext : StaticDbContext
     {
         var options = new DbContextOptions
         {

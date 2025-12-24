@@ -4,7 +4,7 @@ using System.Net.Sockets;
 
 namespace SimpleORMDotNet.Core.Protocol;
 
-internal abstract class DatabaseConnection : IDatabaseConnection
+public abstract class DatabaseConnection : IDatabaseConnection
 {
     protected readonly int _dbType;
 
@@ -87,6 +87,51 @@ internal sealed class PostgresConnection : DatabaseConnection
     {
         var raw = await RawDatabaseConnection.OpenAsync(settings, 1, ct);
         return new PostgresConnection(raw);
+    }
+
+    public override bool IsConnected => _raw.IsConnected;
+    public override string DatabaseName => _raw.DatabaseName;
+    public override string ServerVersion => _raw.ServerVersion;
+
+    public override Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+        => _raw.ExecuteNonQueryAsync(sql, parameters, ct);
+
+    public override Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct)
+        => _raw.ExecuteReaderAsync(sql, parameters, ct);
+
+    public override Task BeginTransactionAsync(CancellationToken ct) => _raw.BeginTransactionAsync(ct);
+    public override Task CommitAsync(CancellationToken ct) => _raw.CommitAsync(ct);
+    public override Task RollbackAsync(CancellationToken ct) => _raw.RollbackAsync(ct);
+
+    public override void Dispose() => _raw.DisposeAsync().AsTask().Wait();
+    public override ValueTask DisposeAsync() => _raw.DisposeAsync();
+}
+
+// MySQL Raw Protocol Connection (wraps RawDatabaseConnection)
+internal sealed class MySqlRawConnection : DatabaseConnection
+{
+    private readonly RawDatabaseConnection _raw;
+
+    private MySqlRawConnection(RawDatabaseConnection raw) : base(7)
+    {
+        _raw = raw;
+    }
+
+    public static async Task<IDatabaseConnection> OpenAsync(ConnectionSettings settings, CancellationToken ct)
+    {
+        // Check if a provider is registered for MySQL (e.g., optional provider package)
+        var provider = DatabaseProviderRegistry.GetProvider(DatabaseType.MySql);
+        if (provider != null)
+        {
+            DatabaseEvents.OnLog(LogLevel.Debug, "Using registered MySQL provider.");
+            return await provider.CreateConnectionAsync(settings, ct);
+        }
+
+        // Fall back to raw protocol implementation
+        DatabaseEvents.OnLog(LogLevel.Debug, "No MySQL provider registered, using raw protocol.");
+        var raw = await RawDatabaseConnection.OpenAsync(settings, 7, ct);
+        // MySQL handshake is performed inside RawDatabaseConnection.OpenAsync
+        return new MySqlRawConnection(raw);
     }
 
     public override bool IsConnected => _raw.IsConnected;

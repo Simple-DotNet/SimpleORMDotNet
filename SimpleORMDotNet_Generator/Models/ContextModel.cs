@@ -5,4 +5,4 @@ internal record ContextModel(
     string Namespace,
     int DatabaseType, // 0 = Sqlite, 1 = Postgres, etc.
     List<EntityModel> Entities,
-    List<TransactionMethodModel> TransactionMethods);
+    List<ConfigurationMethodModel> ConfigurationMethods);

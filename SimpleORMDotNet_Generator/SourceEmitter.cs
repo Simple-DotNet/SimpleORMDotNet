@@ -46,17 +46,38 @@ internal static class SourceEmitter
             sb.AppendLine($"    public {entity.Name}Set_Generated {entity.Name} {{ get; }}");
         }
 
+        // Auto-generated configuration methods
+        if (model.ConfigurationMethods.Count > 0)
+        {
+            sb.AppendLine("    protected override void OnModelCreating(ModelBuilder modelBuilder)");
+            sb.AppendLine("    {");
+            sb.AppendLine("        base.OnModelCreating(modelBuilder);");
+            foreach (var config in model.ConfigurationMethods)
+            {
+                sb.AppendLine($"        var builder{config.MethodName} = modelBuilder.Entity<{config.EntityTypeFullName}>();");
+                if (!string.IsNullOrEmpty(config.TableName))
+                {
+                    if (!string.IsNullOrEmpty(config.Schema))
+                        sb.AppendLine($"        builder{config.MethodName}.ToTable(\"{config.TableName}\", \"{config.Schema}\");");
+                    else
+                        sb.AppendLine($"        builder{config.MethodName}.ToTable(\"{config.TableName}\");");
+                }
+                sb.AppendLine($"        {config.MethodName}(builder{config.MethodName});");
+            }
+            sb.AppendLine("    }");
+        }
+
         sb.AppendLine("}");
 
         foreach (EntityModel entity in model.Entities)
         {
-            sb.AppendLine(GenerateSet(entity, model.DatabaseType));
+            sb.AppendLine(GenerateSet(entity, model));
         }
 
         return sb.ToString();
     }
 
-    private static string GenerateSet(EntityModel entity, int dbType)
+    private static string GenerateSet(EntityModel entity, ContextModel model)
     {
         StringBuilder sb = new StringBuilder();
 
@@ -77,7 +98,7 @@ internal static class SourceEmitter
         sb.AppendLine("    {");
         sb.AppendLine("        ValidateEntity(entry.Entity);");
         sb.AppendLine("        string sql = entry.State switch {");
-        sb.AppendLine("            EntityState.Added => @\"" + SqlGenerator.GenerateInsert(entity, dbType) + "\",");
+        sb.AppendLine("            EntityState.Added => @\"" + SqlGenerator.GenerateInsert(entity, model.DatabaseType) + "\",");
         sb.AppendLine("            _ => \"\"");
         sb.AppendLine("        };");
         sb.AppendLine("        await connection.ExecuteNonQueryAsync(sql, [], ct);");
@@ -97,10 +118,13 @@ internal static class SourceEmitter
         sb.AppendLine(GenerateGetPrimaryKey(entity));
 
         // FindAsync Method
-        sb.AppendLine(GenerateFindAsync(entity, dbType));
+        sb.AppendLine(GenerateFindAsync(entity, model.DatabaseType));
 
         // Validation Method
         sb.AppendLine(GenerateValidationMethod(entity));
+
+        // Relationship Methods
+        sb.AppendLine(GenerateRelationshipMethods(entity, model));
 
         sb.AppendLine("}");
         return sb.ToString();
@@ -152,6 +176,18 @@ internal static class SourceEmitter
     private static PropertyModel? GetPrimaryKeyProperty(EntityModel entity)
     {
         return entity.Properties.FirstOrDefault(p => p.IsPrimaryKey);
+    }
+
+    private static PropertyModel? GetForeignKeyProperty(EntityModel entity, string targetEntityType)
+    {
+        // convention: targetEntityType + "Id"
+        string fkName = targetEntityType + "Id";
+        return entity.Properties.FirstOrDefault(p => p.Name == fkName && p.Relationship == RelationshipType.None);
+    }
+
+    private static EntityModel? FindEntityModel(ContextModel model, string entityName)
+    {
+        return model.Entities.FirstOrDefault(e => e.Name == entityName || e.FullName == entityName);
     }
 
     private static string GenerateGetPrimaryKey(EntityModel entity)
@@ -219,8 +255,82 @@ internal static class SourceEmitter
             {
                 sb.AppendLine($"        if (entity.{prop.Name} != null && !System.Text.RegularExpressions.Regex.IsMatch(entity.{prop.Name}.ToString(), @\"{prop.RegexPattern!.Replace("\"", "\"\"")}\")) throw new ValidationException(\"{prop.Name} does not match the required pattern\");");
             }
+        
         }
         sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    private static string GenerateRelationshipMethods(EntityModel entity, ContextModel model)
+    {
+        StringBuilder sb = new StringBuilder();
+        foreach (var prop in entity.Properties.Where(p => p.Relationship != RelationshipType.None))
+        {
+            switch (prop.Relationship)
+            {
+                case RelationshipType.ManyToOne:
+                    var fkProp = GetForeignKeyProperty(entity, prop.TargetEntityType);
+                    if (fkProp != null)
+                    {
+                        var targetEntity = FindEntityModel(model, prop.TargetEntityType);
+                        var targetPk = targetEntity != null ? GetPrimaryKeyProperty(targetEntity) : null;
+                        string paramName = DialectHelper.GetParameterName(model.DatabaseType, 0);
+                        string whereClause = targetPk != null ? $"{targetPk.Name} = {paramName}" : $"Id = {paramName}";
+                        sb.AppendLine($"    public async Task<{prop.TargetEntityType}?> Get{prop.TargetEntityType}By{prop.TargetEntityType}IdAsync({fkProp.ColumnType} foreignKey, CancellationToken ct = default)");
+                        sb.AppendLine("    {");
+                        sb.AppendLine($"        return (await FromSqlRawAsync($\"SELECT * FROM {prop.TargetEntityType} WHERE {whereClause}\", new object?[] {{ foreignKey }}, ct)).FirstOrDefault();");
+                        sb.AppendLine("    }");
+                    }
+                    break;
+                case RelationshipType.OneToMany:
+                    var targetEntityOneToMany = FindEntityModel(model, prop.TargetEntityType);
+                    if (targetEntityOneToMany != null)
+                    {
+                        var fkPropOneToMany = GetForeignKeyProperty(targetEntityOneToMany, entity.Name);
+                        var pkProp = GetPrimaryKeyProperty(entity);
+                        if (fkPropOneToMany != null && pkProp != null)
+                        {
+                            string paramName = DialectHelper.GetParameterName(model.DatabaseType, 0);
+                            sb.AppendLine($"    public async Task<List<{prop.TargetEntityType}>> Get{prop.TargetEntityType}sAsync({pkProp.ColumnType} parentId, CancellationToken ct = default)");
+                            sb.AppendLine("    {");
+                            sb.AppendLine($"        return await FromSqlRawAsync($\"SELECT * FROM {targetEntityOneToMany.Name} WHERE {fkPropOneToMany.Name} = {paramName}\", new object?[] {{ parentId }}, ct);");
+                            sb.AppendLine("    }");
+                        }
+                    }
+                    break;
+                case RelationshipType.OneToOne:
+                    var fkPropOneToOne = GetForeignKeyProperty(entity, prop.TargetEntityType);
+                    if (fkPropOneToOne != null)
+                    {
+                        var targetEntityOneToOne = FindEntityModel(model, prop.TargetEntityType);
+                        var targetPkOneToOne = targetEntityOneToOne != null ? GetPrimaryKeyProperty(targetEntityOneToOne) : null;
+                        string paramName = DialectHelper.GetParameterName(model.DatabaseType, 0);
+                        string whereClause = targetPkOneToOne != null ? $"{targetPkOneToOne.Name} = {paramName}" : $"Id = {paramName}";
+                        sb.AppendLine($"    public async Task<{prop.TargetEntityType}?> Get{prop.TargetEntityType}Async({fkPropOneToOne.ColumnType} foreignKey, CancellationToken ct = default)");
+                        sb.AppendLine("    {");
+                        sb.AppendLine($"        return (await FromSqlRawAsync($\"SELECT * FROM {prop.TargetEntityType} WHERE {whereClause}\", new object?[] {{ foreignKey }}, ct)).FirstOrDefault();");
+                        sb.AppendLine("    }");
+                    }
+                    break;
+                case RelationshipType.ManyToMany:
+                    var targetEntityMany = FindEntityModel(model, prop.TargetEntityType);
+                    if (targetEntityMany != null && !string.IsNullOrEmpty(prop.JoinTable))
+                    {
+                        var pkProp = GetPrimaryKeyProperty(entity);
+                        var targetPkProp = GetPrimaryKeyProperty(targetEntityMany);
+                        if (pkProp != null && targetPkProp != null)
+                        {
+                            string paramName = DialectHelper.GetParameterName(model.DatabaseType, 0);
+                            sb.AppendLine($"    public async Task<List<{prop.TargetEntityType}>> Get{prop.TargetEntityType}sAsync({pkProp.ColumnType} parentId, CancellationToken ct = default)");
+                            sb.AppendLine("    {");
+                            sb.AppendLine($"        string sql = $\"SELECT t.* FROM {targetEntityMany.Name} t INNER JOIN {prop.JoinTable} j ON t.{targetPkProp.Name} = j.{targetEntityMany.Name}Id WHERE j.{entity.Name}Id = {paramName}\";");
+                            sb.AppendLine($"        return await FromSqlRawAsync(sql, new object?[] {{ parentId }}, ct);");
+                            sb.AppendLine("    }");
+                        }
+                    }
+                    break;
+            }
+        }
         return sb.ToString();
     }
 }

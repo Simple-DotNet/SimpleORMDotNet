@@ -1,10 +1,12 @@
-﻿namespace SimpleORMDotNet.Attributes;
+﻿using SimpleORMDotNet.Core;
+
+namespace SimpleORMDotNet.Attributes;
 
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class StaticDbContextAttribute : Attribute
 {
-    public int DatabaseType { get; }
-    public StaticDbContextAttribute(int databaseType) => DatabaseType = databaseType;
+    public DatabaseType DatabaseType { get; }
+    public StaticDbContextAttribute(DatabaseType databaseType) => DatabaseType = databaseType;
 }
 
 [AttributeUsage(AttributeTargets.Property)]

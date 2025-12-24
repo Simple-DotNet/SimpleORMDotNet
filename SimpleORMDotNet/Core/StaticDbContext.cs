@@ -139,23 +139,32 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
             settings = new ConnectionSettings
             {
                 Host = options.Host,
-                Port = options.Port == 0 ? DatabaseTypes.GetDefaultPort(options.DatabaseType) : options.Port,
+                Port = options.Port == 0 ? DatabaseTypes.GetDefaultPort((DatabaseType)options.DatabaseType) : options.Port,
                 User = options.User,
                 Password = options.Password,
                 Database = options.Database
             };
         }
 
-        return options.DatabaseType switch
+        var dbType = (DatabaseType)options.DatabaseType;
+
+        // 1. Check for registered provider
+        var provider = DatabaseProviderRegistry.GetProvider(dbType);
+        if (provider != null)
+            return await provider.CreateConnectionAsync(settings, ct);
+
+        // 2. Fall back to built-in implementations
+        return dbType switch
         {
-            DatabaseTypes.Postgres => await PostgresConnection.OpenAsync(settings, ct),
-            DatabaseTypes.Oracle => await OracleConnection.OpenAsync(settings, ct),
-            DatabaseTypes.Cassandra => await CassandraConnection.OpenAsync(settings, ct),
-            DatabaseTypes.MongoDB => await MongoConnection.OpenAsync(settings, ct),
-            DatabaseTypes.CouchDB => await CouchConnection.OpenAsync(settings, ct),
-            DatabaseTypes.SqlServer => await SqlServerCloudConnection.OpenAsync(settings, ct),
-            DatabaseTypes.MySql => await MySqlCloudConnection.OpenAsync(settings, ct),
-            _ => await SqliteConnection.OpenAsync(settings, ct)
+            DatabaseType.Postgres => await PostgresConnection.OpenAsync(settings, ct),
+            DatabaseType.Oracle => await OracleConnection.OpenAsync(settings, ct),
+            DatabaseType.Cassandra => await CassandraRawConnection.OpenAsync(settings, ct),
+            DatabaseType.MongoDB => await MongoRawConnection.OpenAsync(settings, ct),
+            DatabaseType.CouchDB => await CouchRawConnection.OpenAsync(settings, ct),
+            DatabaseType.SqlServer => await SqlServerCloudConnection.OpenAsync(settings, ct),
+            DatabaseType.MySql => await MySqlRawConnection.OpenAsync(settings, ct),
+            DatabaseType.Sqlite => await SqliteConnection.OpenAsync(settings, ct),
+            _ => throw new NotSupportedException($"Database type {dbType} is not supported. Consider registering a provider via DatabaseProviderRegistry.")
         };
     }
 

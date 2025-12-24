@@ -79,11 +79,11 @@ public sealed class DatabaseStats
     {
         string sql = _databaseType switch
         {
-            DatabaseTypes.Sqlite => "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
-            DatabaseTypes.Postgres => "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
-            DatabaseTypes.SqlServer => "SELECT table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE'",
-            DatabaseTypes.MySql => "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()",
-            DatabaseTypes.Oracle => "SELECT table_name FROM user_tables",
+            (int)DatabaseType.Sqlite => "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+            (int)DatabaseType.Postgres => "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'",
+            (int)DatabaseType.SqlServer => "SELECT table_name FROM information_schema.tables WHERE table_type = 'BASE TABLE'",
+            (int)DatabaseType.MySql => "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()",
+            (int)DatabaseType.Oracle => "SELECT table_name FROM user_tables",
             _ => throw new NotImplementedException($"Table enumeration not implemented for database type {_databaseType}.")
         };
 
@@ -101,11 +101,11 @@ public sealed class DatabaseStats
     {
         string sql = _databaseType switch
         {
-            DatabaseTypes.Sqlite => $"SELECT COUNT(*) FROM \"{tableName}\"",
-            DatabaseTypes.Postgres => $"SELECT COUNT(*) FROM \"{tableName}\"",
-            DatabaseTypes.SqlServer => $"SELECT COUNT(*) FROM [{tableName}]",
-            DatabaseTypes.MySql => $"SELECT COUNT(*) FROM `{tableName}`",
-            DatabaseTypes.Oracle => $"SELECT COUNT(*) FROM \"{tableName}\"",
+            (int)DatabaseType.Sqlite => $"SELECT COUNT(*) FROM \"{tableName}\"",
+            (int)DatabaseType.Postgres => $"SELECT COUNT(*) FROM \"{tableName}\"",
+            (int)DatabaseType.SqlServer => $"SELECT COUNT(*) FROM [{tableName}]",
+            (int)DatabaseType.MySql => $"SELECT COUNT(*) FROM `{tableName}`",
+            (int)DatabaseType.Oracle => $"SELECT COUNT(*) FROM \"{tableName}\"",
             _ => throw new NotImplementedException($"Row count not implemented for database type {_databaseType}.")
         };
 

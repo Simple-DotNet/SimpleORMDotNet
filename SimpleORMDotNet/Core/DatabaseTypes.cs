@@ -1,64 +1,116 @@
 namespace SimpleORMDotNet.Core;
 
 /// <summary>
-/// Defines constants for database type identifiers used throughout SimpleORMDotNet.
+/// Defines database type identifiers used throughout SimpleORMDotNet.
+/// </summary>
+public enum DatabaseType
+{
+    /// <summary>SQLite database (file-based).</summary>
+    Sqlite = 0,
+    
+    /// <summary>PostgreSQL database.</summary>
+    Postgres = 1,
+    
+    /// <summary>Oracle database.</summary>
+    Oracle = 2,
+    
+    /// <summary>Apache Cassandra (NoSQL).</summary>
+    Cassandra = 3,
+    
+    /// <summary>MongoDB (NoSQL).</summary>
+    MongoDB = 4,
+    
+    /// <summary>CouchDB (NoSQL).</summary>
+    CouchDB = 5,
+    
+    /// <summary>Azure SQL / SQL Server.</summary>
+    SqlServer = 6,
+    
+    /// <summary>Amazon Aurora / MySQL.</summary>
+    MySql = 7
+}
+
+/// <summary>
+/// Helper methods for database types (port, name, etc.)
 /// </summary>
 public static class DatabaseTypes
 {
-    /// <summary>SQLite database (file-based).</summary>
-    public const int Sqlite = 0;
-    
-    /// <summary>PostgreSQL database.</summary>
-    public const int Postgres = 1;
-    
-    /// <summary>Oracle database.</summary>
-    public const int Oracle = 2;
-    
-    /// <summary>Apache Cassandra (NoSQL).</summary>
-    public const int Cassandra = 3;
-    
-    /// <summary>MongoDB (NoSQL).</summary>
-    public const int MongoDB = 4;
-    
-    /// <summary>CouchDB (NoSQL).</summary>
-    public const int CouchDB = 5;
-    
-    /// <summary>Azure SQL / SQL Server.</summary>
-    public const int SqlServer = 6;
-    
-    /// <summary>Amazon Aurora / MySQL.</summary>
-    public const int MySql = 7;
-    
     /// <summary>
     /// Gets the default network port for a given database type.
     /// </summary>
     /// <param name="databaseType">Database type constant.</param>
     /// <returns>Default port number, or 0 if not applicable.</returns>
-    public static int GetDefaultPort(int databaseType) => databaseType switch
+    public static int GetDefaultPort(DatabaseType databaseType) => databaseType switch
     {
-        Postgres => 5432,
-        Oracle => 1521,
-        Cassandra => 9042,
-        MongoDB => 27017,
-        CouchDB => 5984,
-        SqlServer => 1433,
-        MySql => 3306,
+        DatabaseType.Postgres => 5432,
+        DatabaseType.Oracle => 1521,
+        DatabaseType.Cassandra => 9042,
+        DatabaseType.MongoDB => 27017,
+        DatabaseType.CouchDB => 5984,
+        DatabaseType.SqlServer => 1433,
+        DatabaseType.MySql => 3306,
         _ => 0 // SQLite has no network port
     };
     
     /// <summary>
     /// Gets a human-readable name for the database type.
     /// </summary>
-    public static string GetName(int databaseType) => databaseType switch
+    public static string GetName(DatabaseType databaseType) => databaseType switch
     {
-        Sqlite => "SQLite",
-        Postgres => "PostgreSQL",
-        Oracle => "Oracle",
-        Cassandra => "Cassandra",
-        MongoDB => "MongoDB",
-        CouchDB => "CouchDB",
-        SqlServer => "SQL Server",
-        MySql => "MySQL",
+        DatabaseType.Sqlite => "SQLite",
+        DatabaseType.Postgres => "PostgreSQL",
+        DatabaseType.Oracle => "Oracle",
+        DatabaseType.Cassandra => "Cassandra",
+        DatabaseType.MongoDB => "MongoDB",
+        DatabaseType.CouchDB => "CouchDB",
+        DatabaseType.SqlServer => "SQL Server",
+        DatabaseType.MySql => "MySQL",
         _ => "Unknown"
     };
+    
+    // Backwards compatibility: integer overloads (obsolete)
+    /// <summary>
+    /// Gets the default network port for a given database type integer.
+    /// </summary>
+    [Obsolete("Use GetDefaultPort(DatabaseType) instead.")]
+    public static int GetDefaultPort(int databaseType) => GetDefaultPort((DatabaseType)databaseType);
+    
+    /// <summary>
+    /// Gets a human-readable name for the database type integer.
+    /// </summary>
+    [Obsolete("Use GetName(DatabaseType) instead.")]
+    public static string GetName(int databaseType) => GetName((DatabaseType)databaseType);
+    
+    // Constants for backwards compatibility (deprecated)
+    /// <summary>SQLite database (file-based).</summary>
+    [Obsolete("Use DatabaseType.Sqlite instead.")]
+    public const int Sqlite = 0;
+    
+    /// <summary>PostgreSQL database.</summary>
+    [Obsolete("Use DatabaseType.Postgres instead.")]
+    public const int Postgres = 1;
+    
+    /// <summary>Oracle database.</summary>
+    [Obsolete("Use DatabaseType.Oracle instead.")]
+    public const int Oracle = 2;
+    
+    /// <summary>Apache Cassandra (NoSQL).</summary>
+    [Obsolete("Use DatabaseType.Cassandra instead.")]
+    public const int Cassandra = 3;
+    
+    /// <summary>MongoDB (NoSQL).</summary>
+    [Obsolete("Use DatabaseType.MongoDB instead.")]
+    public const int MongoDB = 4;
+    
+    /// <summary>CouchDB (NoSQL).</summary>
+    [Obsolete("Use DatabaseType.CouchDB instead.")]
+    public const int CouchDB = 5;
+    
+    /// <summary>Azure SQL / SQL Server.</summary>
+    [Obsolete("Use DatabaseType.SqlServer instead.")]
+    public const int SqlServer = 6;
+    
+    /// <summary>Amazon Aurora / MySQL.</summary>
+    [Obsolete("Use DatabaseType.MySql instead.")]
+    public const int MySql = 7;
 }

@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Text;
+using System.Runtime.CompilerServices;
 using SimpleORMDotNet_Generator;
+using System.Reflection;
+using SimpleORMDotNet.Attributes;
 
 namespace SimpleORMDotNet.Core;
 
@@ -106,6 +109,7 @@ internal sealed class QueryTranslator<T> : ExpressionVisitor
         return node;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     protected override Expression VisitUnary(UnaryExpression node)
     {
         if (node.NodeType == ExpressionType.Not)
@@ -148,6 +152,7 @@ internal sealed class QueryTranslator<T> : ExpressionVisitor
         return (leftColumn, leftValue, rightColumn, rightValue);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private bool IsEntityProperty(Expression expression)
     {
         // Check if expression is a MemberExpression accessing a property of T
@@ -160,13 +165,21 @@ internal sealed class QueryTranslator<T> : ExpressionVisitor
         return false;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string GetColumnName(MemberExpression member)
     {
-        // For now, just use the property name.
-        // TODO: Use [Column] attribute if present.
+        // Try to get [Column] attribute
+        if (member.Member is PropertyInfo prop)
+        {
+            var columnAttr = prop.GetCustomAttribute<ColumnAttribute>();
+            if (columnAttr != null)
+                return columnAttr.Name;
+        }
+        // Fallback to property name
         return member.Member.Name;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void AppendParameter(object? value)
     {
         string paramName = DialectHelper.GetParameterName(_databaseType, _paramIndex++);
@@ -174,6 +187,7 @@ internal sealed class QueryTranslator<T> : ExpressionVisitor
         _parameters.Add(value);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static object? EvaluateExpression(Expression expression)
     {
         // Compile and evaluate the expression to a constant value.
@@ -184,6 +198,7 @@ internal sealed class QueryTranslator<T> : ExpressionVisitor
         return lambda.Compile().Invoke();
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static string FlipOperator(string op)
     {
         return op switch

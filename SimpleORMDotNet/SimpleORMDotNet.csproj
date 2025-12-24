@@ -5,10 +5,56 @@
         <LangVersion>latestmajor</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <Version>0.0.1</Version>
+        <AssemblyName>SimpleORMDotNet</AssemblyName>
+        <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+
+        <!-- Package metadata -->
+        <PackageId>SimpleORMDotNet</PackageId>
+        <Title>Simple ORM DotNet</Title>
+        <Authors>SentorX</Authors>
+        <Description>Access and manage complex objects using simple interfaces across many different types of Databases.</Description>
+        <PackageTags>api;aot;native-aot;trimming;orm;database;</PackageTags>
+        <PackageLicenseFile>LICENSE</PackageLicenseFile>
+        <PackageReadmeFile>readme.md</PackageReadmeFile>
+        <PackageProjectUrl>https://SimpleDotNet.com</PackageProjectUrl>
+        <PackageReleaseNotes>v0.0.1: Access and manage complex objects using simple interfaces across many different types of Databases.</PackageReleaseNotes>
+
+        <!-- AOT compatibility -->
+        <IsAotCompatible>true</IsAotCompatible>
+        <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+        <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
     </PropertyGroup>
 
+    <!-- Include license and readme files -->
     <ItemGroup>
-        <ProjectReference Include="../SimpleORMDotNet_Generator/SimpleORMDotNet_Generator.csproj" />
+        <None Include="..\LICENSE" Pack="true" PackagePath="" />
+        <None Include="..\readme.md" Pack="true" PackagePath="" />
     </ItemGroup>
+
+    <!-- Reference for build-time usage only -->
+    <ItemGroup>
+        <!-- Use the generator during local builds as an analyzer -->
+        <ProjectReference Include="..\SimpleORMDotNet_Generator\SimpleORMDotNet_Generator.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="true"
+                          PrivateAssets="all" />
+    </ItemGroup>
+
+
+    <!-- Include generator analyzer DLL -->
+    <ItemGroup>
+        <None Include="..\SimpleORMDotNet_Generator\bin\$(Configuration)\netstandard2.0\SimpleORMDotNet_Generator.dll"
+              Pack="true"
+              PackagePath="analyzers/dotnet/cs" />
+    </ItemGroup>
+
+    <!-- Ensure generator is built first -->
+    <Target Name="BuildGeneratorBeforePack" BeforeTargets="Pack">
+        <MSBuild Projects="..\SimpleORMDotNet_Generator\SimpleORMDotNet_Generator.csproj"
+                 Targets="Build"
+                 Properties="Configuration=$(Configuration)" />
+    </Target>
+
 
 </Project>

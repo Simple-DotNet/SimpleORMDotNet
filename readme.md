@@ -9,19 +9,22 @@ A high-performance, dependency-free ORM for .NET 10+, specifically designed for 
 - **AOT Ready**: Fully compatible with Native AOT trimming.
 - **Thread-Safe**: Integrated connection pooling.
 - **Simple API**: Use attributes to define your data model.
+- **Fluent Configuration**: Use EntityModelBuilder attribute for advanced entity configuration.
 
 ## Supported Databases
 
 | Database | Type ID | Status |
 |----------|---------|--------|
 | SQLite   | 0       | ✅ Implemented |
-| PostgreSQL | 1     | ✅ Implemented (basic) |
-| Oracle   | 2       | 🚧 Planned |
-| Cassandra| 3       | 🚧 Planned |
-| MongoDB  | 4       | 🚧 Planned |
-| CouchDB  | 5       | 🚧 Planned |
-| Azure SQL / SQL Server | 6 | 🚧 Planned |
-| Amazon Aurora / MySQL | 7 | 🚧 Planned |
+| PostgreSQL | 1     | ✅ Implemented |
+| Oracle   | 2       | ✅ Available (optional provider) |
+| Cassandra| 3       | ✅ Implemented (raw) |
+| MongoDB  | 4       | ✅ Implemented (raw) |
+| CouchDB  | 5       | ✅ Implemented (raw) |
+| Azure SQL / SQL Server | 6 | ✅ Available (optional provider) |
+| Amazon Aurora / MySQL | 7 | ✅ Implemented (raw) |
+
+Optional provider packages are available for Oracle and SQL Server (see [Database Providers](/wiki/Database-Providers.md)).
 
 ## Installation
 

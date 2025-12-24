@@ -2,7 +2,7 @@
 
 namespace SimpleORMDotNet.Core.Protocol;
 
-internal readonly struct ConnectionSettings
+public readonly struct ConnectionSettings
 {
     public string Host { get; init; }
     public int Port { get; init; }

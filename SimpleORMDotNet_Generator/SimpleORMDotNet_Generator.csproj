@@ -8,6 +8,9 @@
         <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
         <IsRoslynComponent>true</IsRoslynComponent>
         <IncludeBuildOutput>false</IncludeBuildOutput>
+        <IsPackable>false</IsPackable>
+        <IsRoslynAnalyzer>true</IsRoslynAnalyzer>
+
     </PropertyGroup>
 
     <ItemGroup>

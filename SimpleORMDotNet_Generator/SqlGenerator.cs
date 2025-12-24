@@ -1,5 +1,6 @@
 ﻿using System.Text;
 using SimpleORMDotNet_Generator.Models;
+using System.Linq;
 
 namespace SimpleORMDotNet_Generator;
 
@@ -7,7 +8,7 @@ internal static class SqlGenerator
 {
     public static string GenerateInsert(EntityModel entity, int dbType)
     {
-        var cols = entity.Properties.Where(p => !p.IsPrimaryKey).ToList();
+        var cols = entity.Properties.Where(p => !p.IsPrimaryKey && !p.IsIgnored).ToList();
         var colNames = string.Join(", ", cols.Select(p => p.Name));
         var pNames = string.Join(", ", cols.Select((_, i) => DialectHelper.GetParameterName(dbType, i)));
 
@@ -49,9 +50,10 @@ internal static class SqlGenerator
         StringBuilder sb = new StringBuilder();
         sb.AppendLine($"            {entity.FullName} item = new {entity.FullName}();");
     
-        for (int i = 0; i < entity.Properties.Count; i++)
+        var mappedProps = entity.Properties.Where(p => !p.IsIgnored).ToList();
+        for (int i = 0; i < mappedProps.Count; i++)
         {
-            PropertyModel prop = entity.Properties[i];
+            PropertyModel prop = mappedProps[i];
             // Using our new IDataReader.GetValue<T>
             sb.AppendLine($"            item.{prop.Name} = reader.GetValue<{prop.ColumnType}>({i});");
         }

@@ -67,6 +67,8 @@ namespace SimpleORMDotNet
     /// <typeparam name="TEntity">The entity type being configured.</typeparam>
     public class EntityTypeBuilder<TEntity> : EntityTypeBuilder where TEntity : class
     {
+        private string? _tableName;
+        private string? _schema;
         /// <summary>
         /// Configures a property of the entity.
         /// </summary>
@@ -77,6 +79,19 @@ namespace SimpleORMDotNet
         {
             // Placeholder - actual implementation would extract property name and store configuration
             return new PropertyBuilder();
+        }
+
+        /// <summary>
+        /// Configures the table name and schema for the entity.
+        /// </summary>
+        /// <param name="tableName">The name of the table.</param>
+        /// <param name="schema">The schema of the table (optional).</param>
+        /// <returns>The same builder instance for chaining.</returns>
+        public virtual EntityTypeBuilder<TEntity> ToTable(string tableName, string? schema = null)
+        {
+            _tableName = tableName;
+            _schema = schema;
+            return this;
         }
 
         /// <summary>

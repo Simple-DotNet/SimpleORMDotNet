@@ -23,12 +23,12 @@ public partial class AppDbContext : StaticDbContext
 
 - `0`: SQLite
 - `1`: PostgreSQL
-- `2`: Oracle (planned)
-- `3`: Cassandra (planned)
-- `4`: MongoDB (planned)
-- `5`: CouchDB (planned)
-- `6`: Azure SQL / SQL Server (planned)
-- `7`: Amazon Aurora / MySQL (planned)
+- `2`: Oracle (optional provider) (ADO.NET)
+- `3`: Cassandra (implemented raw)
+- `4`: MongoDB (implemented raw)
+- `5`: CouchDB (implemented raw)
+- `6`: Azure SQL / SQL Server (optional provider) (ADO.NET)
+- `7`: Amazon Aurora / MySQL (implemented raw)
 
 ## Constructors
 
@@ -73,6 +73,29 @@ public StaticSet<User> Users { get; }
 public StaticSet<Post> Posts { get; }
 public StaticSet<Comment> Comments { get; }
 ```
+
+## Model Configuration (OnModelCreating)
+
+The source generator automatically overrides the `OnModelCreating` method and calls any methods decorated with `[EntityModelBuilder]`. This allows you to use the fluent API to configure entities beyond what attributes can express.
+
+Example:
+
+```csharp
+[StaticDbContext(1)]
+public partial class AppDbContext : StaticDbContext
+{
+    public StaticSet<User> Users { get; }
+
+    [EntityModelBuilder("Users")]
+    public void ConfigureUser(EntityTypeBuilder<User> builder)
+    {
+        builder.Property(u => u.Name).HasMaxLength(100).IsRequired();
+        builder.HasIndex(u => u.Email).IsUnique();
+    }
+}
+```
+
+The attribute's optional parameter can specify a custom table name and schema. If omitted, the default table name (the entity's class name) is used.
 
 ## Custom Configuration
 

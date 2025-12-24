@@ -13,6 +13,14 @@ namespace SimpleORMDotNet_Generator;
 [Generator]
 public class GeneratorEntry : IIncrementalGenerator
 {
+    private static readonly DiagnosticDescriptor InvalidEntityModelBuilderParameter = new DiagnosticDescriptor(
+        id: "SORM001",
+        title: "Invalid EntityModelBuilder method signature",
+        messageFormat: "Method '{0}' decorated with [EntityModelBuilder] must have exactly one parameter of type EntityTypeBuilder<T>",
+        category: "Usage",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         // STEP 1: Find all classes with the [StaticDbContext] attribute
@@ -109,10 +117,10 @@ public class GeneratorEntry : IIncrementalGenerator
             }
         }
 
-        // 4. Find all transaction methods
-        var transactionMethods = GetTransactionMethods(classDecl, semanticModel);
+        // 4. Find all configuration methods with [EntityModelBuilder]
+        var configMethods = ExtractConfigurationMethods(classDecl, semanticModel, context);
 
-        var model = new ContextModel(classDecl.Identifier.Text, semanticModel.GetDeclaredSymbol(classDecl)?.ContainingNamespace.ToDisplayString() ?? "SimpleORMDotNet.Generated", dbType, entities, transactionMethods);
+        var model = new ContextModel(classDecl.Identifier.Text, semanticModel.GetDeclaredSymbol(classDecl)?.ContainingNamespace.ToDisplayString() ?? "SimpleORMDotNet.Generated", dbType, entities, configMethods);
 
         // 5. Generate the source code
         var code = SourceEmitter.Build(model);
@@ -280,6 +288,7 @@ public class GeneratorEntry : IIncrementalGenerator
             }
         }
 
+        bool isIgnored = relationship != RelationshipType.None;
         return new PropertyModel(p.Name, p.Type.ToDisplayString(), isPrimaryKey)
         {
             ColumnName = columnName,
@@ -302,7 +311,8 @@ public class GeneratorEntry : IIncrementalGenerator
             IsComputed = generatedOption == DatabaseGeneratedOption.Computed,
             Relationship = relationship,
             TargetEntityType = targetEntityType,
-            JoinTable = joinTable
+            JoinTable = joinTable,
+            IsIgnored = isIgnored
         };
     }
     
@@ -325,27 +335,67 @@ public class GeneratorEntry : IIncrementalGenerator
         return 0; // Default to Sqlite
     }
 
-    private List<TransactionMethodModel> GetTransactionMethods(ClassDeclarationSyntax classDecl, SemanticModel semanticModel)
+    private List<ConfigurationMethodModel> ExtractConfigurationMethods(ClassDeclarationSyntax classDecl, SemanticModel semanticModel, SourceProductionContext context)
     {
-        var methods = new List<TransactionMethodModel>();
+        var configMethods = new List<ConfigurationMethodModel>();
         foreach (var member in classDecl.Members)
         {
-            if (member is MethodDeclarationSyntax methodSyntax)
+            if (member is MethodDeclarationSyntax method)
             {
-                var methodSymbol = semanticModel.GetDeclaredSymbol(methodSyntax) as IMethodSymbol;
+                var methodSymbol = semanticModel.GetDeclaredSymbol(method);
                 if (methodSymbol == null) continue;
-                var transactionAttr = methodSymbol.GetAttributes()
-                    .FirstOrDefault(a => a.AttributeClass?.Name == "TransactionAttribute");
-                if (transactionAttr != null)
+
+                var entityModelBuilderAttr = methodSymbol.GetAttributes()
+                    .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "SimpleORMDotNet.Attributes.EntityModelBuilderAttribute");
+                if (entityModelBuilderAttr == null) continue;
+
+                // Parse attribute arguments
+                string? tableName = null;
+                string? schema = null;
+                // first constructor argument is table name (optional)
+                if (entityModelBuilderAttr.ConstructorArguments.Length > 0)
                 {
-                    var parameters = methodSymbol.Parameters.Select(p => new ParameterModel(p.Name, p.Type.ToDisplayString())).ToList();
-                    var isolationLevel = IsolationLevel.ReadCommitted;
-                    var timeoutSeconds = 30;
-                    // TODO: parse attribute arguments
-                    methods.Add(new TransactionMethodModel(methodSymbol.Name, methodSymbol.ReturnType.ToDisplayString(), parameters, isolationLevel, timeoutSeconds));
+                    var firstArg = entityModelBuilderAttr.ConstructorArguments[0];
+                    if (firstArg.Value is string tableNameValue)
+                        tableName = tableNameValue;
                 }
+                // named arguments
+                foreach (var namedArg in entityModelBuilderAttr.NamedArguments)
+                {
+                    if (namedArg.Key == "Schema" && namedArg.Value.Value is string schemaValue)
+                        schema = schemaValue;
+                }
+
+                // Determine entity type from method's parameter
+                if (method.ParameterList.Parameters.Count != 1)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        InvalidEntityModelBuilderParameter,
+                        method.GetLocation(),
+                        method.Identifier.Text));
+                    continue;
+                }
+                var param = method.ParameterList.Parameters[0];
+                var paramType = semanticModel.GetTypeInfo(param.Type!).Type as INamedTypeSymbol;
+                if (paramType == null || paramType.Name != "EntityTypeBuilder" || paramType.TypeArguments.Length != 1)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        InvalidEntityModelBuilderParameter,
+                        method.GetLocation(),
+                        method.Identifier.Text));
+                    continue;
+                }
+                var entityType = paramType.TypeArguments[0];
+                string entityTypeFullName = entityType.ToDisplayString();
+
+                configMethods.Add(new ConfigurationMethodModel(
+                    method.Identifier.Text,
+                    entityTypeFullName,
+                    tableName,
+                    schema));
             }
         }
-        return methods;
+        return configMethods;
     }
+
 }

@@ -128,9 +128,9 @@ The `IDatabaseConnection` interface (and `StaticDbContext` in a limited way) pro
 |---|---|---|
 | 0 | SQLite | Full |
 | 1 | PostgreSQL | Full |
-| 2 | Oracle | Coming Soon |
-| 3 | Apache Cassandra | Coming Soon |
-| 4 | MongoDB | Coming Soon |
-| 5 | CouchDB | Coming Soon |
-| 6 | Azure SQL / SQL Server | Coming Soon |
-| 7 | Amazon Aurora / MySQL | Coming Soon |
+| 2 | Oracle | Optional provider (ADO.NET) |
+| 3 | Apache Cassandra | Raw protocol |
+| 4 | MongoDB | Raw protocol |
+| 5 | CouchDB | Raw protocol |
+| 6 | Azure SQL / SQL Server | Optional provider (ADO.NET) |
+| 7 | Amazon Aurora / MySQL | Raw protocol |
