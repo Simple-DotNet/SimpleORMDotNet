@@ -1,0 +1,62 @@
+﻿using System.Text;
+using SimpleORMDotNet_Generator.Models;
+
+namespace SimpleORMDotNet_Generator;
+
+internal static class SqlGenerator
+{
+    public static string GenerateInsert(EntityModel entity, int dbType)
+    {
+        var cols = entity.Properties.Where(p => !p.IsPrimaryKey).ToList();
+        var colNames = string.Join(", ", cols.Select(p => p.Name));
+        var pNames = string.Join(", ", cols.Select((_, i) => DialectHelper.GetParameterName(dbType, i)));
+
+        var sql = $"INSERT INTO {entity.Name} ({colNames}) VALUES ({pNames})";
+        
+        // Database-specific returning clause for generated primary key
+        string returningClause = GetInsertReturningClause(dbType, entity);
+        if (!string.IsNullOrEmpty(returningClause))
+            sql += " " + returningClause;
+        
+        return sql;
+    }
+    
+    private static string GetInsertReturningClause(int dbType, EntityModel entity)
+    {
+        // Find primary key column (assume first one)
+        var pk = entity.Properties.FirstOrDefault(p => p.IsPrimaryKey);
+        if (pk == null) return string.Empty;
+        
+        return dbType switch
+        {
+            // PostgreSQL
+            1 => $"RETURNING {pk.Name};",
+            
+            // SQL Server / Azure SQL
+            6 => $"OUTPUT INSERTED.{pk.Name};",
+            
+            // Oracle (simplified)
+            2 => $"RETURNING {pk.Name} INTO ?;",
+            
+            // MySQL / Aurora - we could add a SELECT LAST_INSERT_ID() but that's a separate query.
+            // For now, no returning clause.
+            _ => string.Empty
+        };
+    }
+    
+    public static string GenerateHydrator(EntityModel entity)
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine($"            {entity.FullName} item = new {entity.FullName}();");
+    
+        for (int i = 0; i < entity.Properties.Count; i++)
+        {
+            PropertyModel prop = entity.Properties[i];
+            // Using our new IDataReader.GetValue<T>
+            sb.AppendLine($"            item.{prop.Name} = reader.GetValue<{prop.ColumnType}>({i});");
+        }
+    
+        sb.AppendLine("            return item;");
+        return sb.ToString();
+    }
+}

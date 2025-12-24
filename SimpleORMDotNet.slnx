@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="SimpleORMDotNet/SimpleORMDotNet.csproj" />
+  <Project Path="SimpleORMDotNet_Generator/SimpleORMDotNet_Generator.csproj" />
+</Solution>

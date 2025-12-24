@@ -1,0 +1,194 @@
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using SimpleORMDotNet.Core;
+using SimpleORMDotNet.Core.Events;
+
+using SimpleORMDotNet.Core.Infrastructure;
+using System;
+using System.Collections;
+
+namespace SimpleORMDotNet;
+
+/// <summary>
+/// Non-generic interface to allow the Context to hold a list of Sets 
+/// without knowing their specific entity type.
+/// </summary>
+internal interface IStaticSet
+{
+    Task<int> CommitChangesAsync(IDatabaseConnection connection, CancellationToken ct);
+}
+
+/// <summary>
+/// The base class for a specific table (e.g. UserStaticSet).
+/// </summary>
+/// <typeparam name="TEntity">The user's entity class.</typeparam>
+public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
+{
+    protected readonly StaticDbContext _context;
+    
+    // We keep a simple queue of actions to perform during SaveChanges.
+    protected readonly Queue<EntityEntry<TEntity>> _pendingChanges = new Queue<EntityEntry<TEntity>>();
+    private readonly Dictionary<TEntity, EntityEntry<TEntity>> _trackedEntities = new Dictionary<TEntity, EntityEntry<TEntity>>();
+    private readonly object _lock = new();
+    
+    // L1 Cache
+    private LruCache<object, TEntity>? _cache;
+
+    private bool IsCachingEnabled => _context.Options.UseCaching && _context.Options.CacheMaxSize > 0;
+    
+    private LruCache<object, TEntity>? Cache => IsCachingEnabled ? _cache ??= new LruCache<object, TEntity>(_context.Options.CacheMaxSize) : null;
+
+    protected StaticSet(StaticDbContext context)
+    {
+        _context = context;
+    }
+
+    /// <summary>
+    /// Gets the database type identifier used for dialect-specific SQL generation.
+    /// </summary>
+    public int DatabaseType => _context.Options.DatabaseType;
+
+    /// <summary>
+    /// Gets the table name associated with this entity set.
+    /// </summary>
+    public abstract string TableName { get; }
+
+    protected abstract object GetPrimaryKey(TEntity entity);
+
+    protected TEntity? GetFromCache(object key)
+    {
+        if (Cache?.TryGet(key, out var cached) == true)
+        {
+            DatabaseEvents.OnCacheHit(typeof(TEntity).Name, key, Cache.Count);
+            return cached;
+        }
+        DatabaseEvents.OnCacheMiss(typeof(TEntity).Name, key, Cache?.Count ?? 0);
+        return null;
+    }
+
+    protected void SetInCache(object key, TEntity entity)
+    {
+        Cache?.Add(key, entity);
+    }
+
+    protected void RemoveFromCache(object key)
+    {
+        if (Cache?.Remove(key) == true)
+        {
+            DatabaseEvents.OnCacheEviction(typeof(TEntity).Name, key, Cache.Count);
+        }
+    }
+
+    protected void ClearCache()
+    {
+        Cache?.Clear();
+    }
+
+    protected void InvalidateCache(TEntity entity)
+    {
+        var key = GetPrimaryKey(entity);
+        RemoveFromCache(key);
+    }
+
+    public void Add(TEntity entity)
+    {
+        lock (_lock) _pendingChanges.Enqueue(new EntityEntry<TEntity>(entity, EntityState.Added));
+        InvalidateCache(entity);
+        _context.MarkAsDirty(this);
+    }
+
+    public void Remove(TEntity entity)
+    {
+        lock (_lock) _pendingChanges.Enqueue(new EntityEntry<TEntity>(entity, EntityState.Deleted));
+        InvalidateCache(entity);
+        _context.MarkAsDirty(this);
+    }
+
+    public void Update(TEntity entity)
+    {
+        lock (_lock) _pendingChanges.Enqueue(new EntityEntry<TEntity>(entity, EntityState.Modified));
+        InvalidateCache(entity);
+        _context.MarkAsDirty(this);
+    }
+
+    protected void TrackEntity(TEntity entity, EntityState initialState = EntityState.Unchanged)
+    {
+        lock (_lock)
+        {
+            if (!_trackedEntities.ContainsKey(entity))
+            {
+                var originalValues = _context.ChangeTracker.SnapshotService.CaptureSnapshot(entity);
+                var entry = new EntityEntry<TEntity>(entity, initialState, originalValues);
+                _trackedEntities[entity] = entry;
+                _context.ChangeTracker.TrackEntity(entity, initialState);
+            }
+        }
+    }
+
+    public void DetectChanges()
+    {
+        lock (_lock)
+        {
+            // Copy keys to avoid modification during iteration
+            var keys = new List<TEntity>(_trackedEntities.Keys);
+            foreach (var entity in keys)
+            {
+                var entry = _trackedEntities[entity];
+                if (entry.State == EntityState.Unchanged && _context.ChangeTracker.ChangeDetector.HasChanges(entity))
+                {
+                    // Entity has changed, call Update to enqueue a modification
+                    Update(entity);
+                    // Update the tracked entry with modified state
+                    var modifiedProperties = _context.ChangeTracker.ChangeDetector.DetectChangedProperties(entity);
+                    var newEntry = new EntityEntry<TEntity>(entity, EntityState.Modified, entry.OriginalValues, modifiedProperties, entry.SnapshotTime);
+                    _trackedEntities[entity] = newEntry;
+                }
+            }
+        }
+    }
+
+    public abstract Task<List<TEntity>> FromSqlRawAsync(string sql, object?[] parameters, CancellationToken ct = default);
+
+    public async Task<List<TEntity>> FromSqlInterpolatedAsync(FormattableString query, CancellationToken ct = default)
+    {
+        return await FromSqlRawAsync(query.Format, query.GetArguments(), ct);
+    }
+
+    /// <summary>
+    /// This method is implemented by the Source Generator to perform the actual SQL.
+    /// </summary>
+    async Task<int> IStaticSet.CommitChangesAsync(IDatabaseConnection connection, CancellationToken ct)
+    {
+        EntityEntry<TEntity>[] changes;
+        lock (_lock)
+        {
+            if (_pendingChanges.Count == 0) return 0;
+            changes = _pendingChanges.ToArray();
+            _pendingChanges.Clear();
+        }
+
+        int rowsAffected = 0;
+        foreach (var entry in changes)
+        {
+            rowsAffected += await ExecuteOperationAsync(connection, entry, ct);
+        }
+
+        return rowsAffected;
+    }
+
+    // The Generator will override this to run "INSERT INTO...", "DELETE FROM...", etc.
+    protected abstract Task<int> ExecuteOperationAsync(IDatabaseConnection connection, EntityEntry<TEntity> entry, CancellationToken ct);
+}
+
+// Simple state tracker (struct for zero allocation overhead)
+public readonly struct EntityEntry<T>(T entity, EntityState state, object?[]? originalValues = null, BitArray? modifiedProperties = null, DateTimeOffset snapshotTime = default)
+{
+    public T Entity { get; } = entity;
+    public EntityState State { get; } = state;
+    public object?[]? OriginalValues { get; } = originalValues;
+    public BitArray? ModifiedProperties { get; } = modifiedProperties;
+    public DateTimeOffset SnapshotTime { get; } = snapshotTime;
+}
+
+public enum EntityState { Unchanged, Added, Modified, Deleted }
