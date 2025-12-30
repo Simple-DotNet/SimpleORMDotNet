@@ -168,6 +168,7 @@ Generates SQL diff scripts for automatic migrations.
 - `[Timestamp]` – Used for concurrency tokens (row version).
 - `[DatabaseGenerated(DatabaseGeneratedOption)]` – Indicates that the database generates the value (e.g., identity, computed).
 - `[Encrypted]` – Marks the column as encrypted (requires encryption support).
+- `[NotMapped]` – Excludes the property from database mapping (use for computed properties, navigation properties, or any property that should not be persisted).
 
 ### Constraint Attributes
 

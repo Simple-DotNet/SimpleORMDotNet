@@ -151,6 +151,32 @@ public sealed class JsonColumnAttribute : Attribute { }
 [AttributeUsage(AttributeTargets.Property)]
 public sealed class TimestampAttribute : Attribute { }
 
+/// <summary>
+/// Indicates that a property should not be mapped to a database column.
+/// Use this for computed properties, navigation properties, or any property
+/// that should not be persisted to the database.
+/// </summary>
+/// <example>
+/// <code>
+/// public class User
+/// {
+///     [PrimaryKey]
+///     public int Id { get; set; }
+///
+///     public string FirstName { get; set; } = "";
+///     public string LastName { get; set; } = "";
+///
+///     [NotMapped]
+///     public string FullName => $"{FirstName} {LastName}";
+///
+///     [NotMapped]
+///     public int Age => DateTime.UtcNow.Year - BirthDate.Year;
+/// }
+/// </code>
+/// </example>
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class NotMappedAttribute : Attribute { }
+
 
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class StatsAttribute : Attribute { }
