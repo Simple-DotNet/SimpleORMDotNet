@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
 
-namespace SimpleORMDotNet.Core;
+namespace SimpleORMDotNet;
 
 /// <summary>
-/// Extension methods for StaticSet to support bulk operations.
+/// Extension methods for StaticSet to support bulk operations and common queries.
 /// These methods improve performance when working with multiple entities.
+/// Available automatically when you use SimpleORMDotNet namespace.
 /// </summary>
 public static class StaticSetExtensions
 {
