@@ -2,6 +2,7 @@
 using SimpleORMDotNet.Core.Infrastructure;
 using SimpleORMDotNet.Core.Protocol;
 using SimpleORMDotNet.Core.Events;
+using SimpleORMDotNet.Attributes;
 using System.Collections.Concurrent;
 using System.Text;
 
@@ -24,6 +25,8 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
     private readonly DbContextOptions _options;
     private readonly ConnectionPool _pool;
     private IDatabaseConnection? _currentTransaction;
+    private bool _migrationExecuted = false;
+    private IAuditProvider? _auditProvider;
 
     protected StaticDbContext(DbContextOptions options)
     {
@@ -35,6 +38,22 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
         ChangeTracker = new ChangeTracker(this);
         _modelBuilder = new ModelBuilder();
         OnModelCreating(_modelBuilder);
+        
+        // Execute automatic migration on first connection if strategy is set
+        if (options.MigrationOptions.Strategy != Core.Migrations.MigrationStrategy.None)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await EnsureMigrationExecutedAsync(CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    DatabaseEvents.OnLog(LogLevel.Error, $"Automatic migration failed: {ex.Message}");
+                }
+            });
+        }
     }
 
     public DbContextOptions Options => _options;
@@ -71,6 +90,20 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
     /// </summary>
     /// <param name="modelBuilder">The builder used to configure the model.</param>
     protected virtual void OnModelCreating(ModelBuilder modelBuilder) { }
+
+    /// <summary>
+    /// Sets the audit provider for tracking created/updated by information.
+    /// Used by [Auditable] and [SoftDelete] attributes when TrackCreatedBy/TrackUpdatedBy/TrackDeletedBy is enabled.
+    /// </summary>
+    public void SetAuditProvider(IAuditProvider provider)
+    {
+        _auditProvider = provider;
+    }
+
+    /// <summary>
+    /// Gets the current audit provider, or null if not set.
+    /// </summary>
+    internal IAuditProvider? GetAuditProvider() => _auditProvider;
 
     private static string GetPoolKey(DbContextOptions options)
     {
@@ -129,44 +162,59 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
 
     private static async Task<IDatabaseConnection> CreateConnectionAsync(DbContextOptions options, CancellationToken ct)
     {
-        ConnectionSettings settings;
-        if (!string.IsNullOrEmpty(options.ConnectionString))
-        {
-            settings = ConnectionStringParser.Parse(options.ConnectionString, options.DatabaseType);
-        }
-        else
-        {
-            settings = new ConnectionSettings
-            {
-                Host = options.Host,
-                Port = options.Port == 0 ? DatabaseTypes.GetDefaultPort((DatabaseType)options.DatabaseType) : options.Port,
-                User = options.User,
-                Password = options.Password,
-                Database = options.Database
-            };
-        }
-
+        var settings = ParseConnectionSettings(options);
         var dbType = (DatabaseType)options.DatabaseType;
 
-        // 1. Check for registered provider
+        // 1. Try registered external provider first
         var provider = DatabaseProviderRegistry.GetProvider(dbType);
         if (provider != null)
+        {
+            DatabaseEvents.OnLog(LogLevel.Debug, $"Using registered provider for {dbType}");
             return await provider.CreateConnectionAsync(settings, ct);
+        }
 
-        // 2. Fall back to built-in implementations
+        // 2. Use internal implementation
+        DatabaseEvents.OnLog(LogLevel.Debug, $"Using internal implementation for {dbType}");
+        return await CreateInternalConnectionAsync(dbType, settings, ct);
+    }
+
+    private static ConnectionSettings ParseConnectionSettings(DbContextOptions options)
+    {
+        if (!string.IsNullOrEmpty(options.ConnectionString))
+        {
+            return ConnectionStringParser.Parse(options.ConnectionString, options.DatabaseType);
+        }
+
+        return new ConnectionSettings
+        {
+            Host = options.Host,
+            Port = options.Port == 0
+                ? DatabaseTypes.GetDefaultPort((DatabaseType)options.DatabaseType)
+                : options.Port,
+            User = options.User,
+            Password = options.Password,
+            Database = options.Database
+        };
+    }
+
+    private static async Task<IDatabaseConnection> CreateInternalConnectionAsync(
+        DatabaseType dbType, ConnectionSettings settings, CancellationToken ct)
+    {
         return dbType switch
         {
+            DatabaseType.Sqlite => await SqliteConnection.OpenAsync(settings, ct),
             DatabaseType.Postgres => await PostgresConnection.OpenAsync(settings, ct),
-            DatabaseType.Oracle => await OracleConnection.OpenAsync(settings, ct),
+            DatabaseType.MySql => await MySqlRawConnection.OpenAsync(settings, ct),
             DatabaseType.Cassandra => await CassandraRawConnection.OpenAsync(settings, ct),
             DatabaseType.MongoDB => await MongoRawConnection.OpenAsync(settings, ct),
             DatabaseType.CouchDB => await CouchRawConnection.OpenAsync(settings, ct),
-            DatabaseType.SqlServer => await SqlServerCloudConnection.OpenAsync(settings, ct),
-            DatabaseType.MySql => await MySqlRawConnection.OpenAsync(settings, ct),
-            DatabaseType.Sqlite => await SqliteConnection.OpenAsync(settings, ct),
-            _ => throw new NotSupportedException($"Database type {dbType} is not supported. Consider registering a provider via DatabaseProviderRegistry.")
+            DatabaseType.SqlServer => await SqlServerRawConnection.OpenAsync(settings, ct),
+            DatabaseType.Elasticsearch => await ElasticsearchConnection.OpenAsync(settings, ct),
+            DatabaseType.Redis => await RedisConnection.OpenAsync(settings, ct),
+            _ => throw new NotSupportedException(ErrorMessages.DatabaseNotSupported(dbType))
         };
     }
+
 
 
     public async Task<int> SaveChangesAsync(CancellationToken ct = default)
@@ -219,6 +267,48 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
             {
                 _dirtySets.Add(set);
             }
+        }
+    }
+
+    /// <summary>
+    /// Ensures automatic migration has been executed on first connection.
+    /// </summary>
+    private async Task EnsureMigrationExecutedAsync(CancellationToken ct)
+    {
+        if (_migrationExecuted)
+        {
+            return;
+        }
+
+        lock (_dirtySets) // Reuse lock for simplicity
+        {
+            if (_migrationExecuted)
+            {
+                return;
+            }
+            _migrationExecuted = true;
+        }
+
+        // Rent connection to execute migration
+        var connection = await _pool.RentAsync(ct);
+        try
+        {
+            var dbType = (DatabaseType)_options.DatabaseType;
+            
+            // Build model schema from this context using source-generated property accessors
+            var modelSchema = Core.Migrations.ModelSchemaBuilder.Build<StaticDbContext>(dbType);
+            
+            // Execute automatic migration
+            await Core.Migrations.AutoMigrationService.ExecuteAsync(
+                connection,
+                dbType,
+                modelSchema,
+                _options.MigrationOptions,
+                ct);
+        }
+        finally
+        {
+            _pool.Return(connection);
         }
     }
 

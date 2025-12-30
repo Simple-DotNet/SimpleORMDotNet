@@ -10,10 +10,7 @@ public enum DatabaseType
     
     /// <summary>PostgreSQL database.</summary>
     Postgres = 1,
-    
-    /// <summary>Oracle database.</summary>
-    Oracle = 2,
-    
+
     /// <summary>Apache Cassandra (NoSQL).</summary>
     Cassandra = 3,
     
@@ -25,9 +22,15 @@ public enum DatabaseType
     
     /// <summary>Azure SQL / SQL Server.</summary>
     SqlServer = 6,
-    
+
     /// <summary>Amazon Aurora / MySQL.</summary>
-    MySql = 7
+    MySql = 7,
+
+    /// <summary>Elasticsearch (full-text search engine with SQL API support).</summary>
+    Elasticsearch = 8,
+
+    /// <summary>Redis (key-value store, caching - LIMITED: primary key operations only).</summary>
+    Redis = 9
 }
 
 /// <summary>
@@ -43,12 +46,13 @@ public static class DatabaseTypes
     public static int GetDefaultPort(DatabaseType databaseType) => databaseType switch
     {
         DatabaseType.Postgres => 5432,
-        DatabaseType.Oracle => 1521,
         DatabaseType.Cassandra => 9042,
         DatabaseType.MongoDB => 27017,
         DatabaseType.CouchDB => 5984,
         DatabaseType.SqlServer => 1433,
         DatabaseType.MySql => 3306,
+        DatabaseType.Elasticsearch => 9200,
+        DatabaseType.Redis => 6379,
         _ => 0 // SQLite has no network port
     };
     
@@ -59,12 +63,13 @@ public static class DatabaseTypes
     {
         DatabaseType.Sqlite => "SQLite",
         DatabaseType.Postgres => "PostgreSQL",
-        DatabaseType.Oracle => "Oracle",
         DatabaseType.Cassandra => "Cassandra",
         DatabaseType.MongoDB => "MongoDB",
         DatabaseType.CouchDB => "CouchDB",
         DatabaseType.SqlServer => "SQL Server",
         DatabaseType.MySql => "MySQL",
+        DatabaseType.Elasticsearch => "Elasticsearch",
+        DatabaseType.Redis => "Redis",
         _ => "Unknown"
     };
     
@@ -89,11 +94,7 @@ public static class DatabaseTypes
     /// <summary>PostgreSQL database.</summary>
     [Obsolete("Use DatabaseType.Postgres instead.")]
     public const int Postgres = 1;
-    
-    /// <summary>Oracle database.</summary>
-    [Obsolete("Use DatabaseType.Oracle instead.")]
-    public const int Oracle = 2;
-    
+
     /// <summary>Apache Cassandra (NoSQL).</summary>
     [Obsolete("Use DatabaseType.Cassandra instead.")]
     public const int Cassandra = 3;

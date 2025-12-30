@@ -36,7 +36,7 @@ internal sealed class MigrationHistoryService
         }
 
         await using var stream = File.OpenRead(_filePath);
-        return await JsonSerializer.DeserializeAsync<MigrationHistory>(stream, _jsonOptions, ct)
+        return await JsonSerializer.DeserializeAsync(stream, MigrationJsonContext.Default.MigrationHistory, ct)
                ?? new MigrationHistory();
     }
 
@@ -52,7 +52,7 @@ internal sealed class MigrationHistoryService
         }
 
         await using var stream = File.Create(_filePath);
-        await JsonSerializer.SerializeAsync(stream, history, _jsonOptions, ct);
+        await JsonSerializer.SerializeAsync(stream, history, MigrationJsonContext.Default.MigrationHistory, ct);
     }
 
     /// <summary>

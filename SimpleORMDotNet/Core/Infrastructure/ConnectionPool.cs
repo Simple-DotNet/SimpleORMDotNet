@@ -13,6 +13,13 @@ internal sealed class ConnectionPool : IDisposable
     private readonly TimeSpan _retryDelay;
     private bool _disposed;
 
+    // Metrics
+    private int _totalCreated;
+    private int _totalReused;
+    private int _peakActiveConnections;
+    private int _exhaustedCount;
+    private readonly object _metricsLock = new();
+
     public ConnectionPool(Func<CancellationToken, Task<IDatabaseConnection>> connectionFactory, int maxPoolSize = 20, int maxRetryAttempts = 3, TimeSpan? retryDelay = null)
     {
         _connectionFactory = connectionFactory;
@@ -22,9 +29,39 @@ internal sealed class ConnectionPool : IDisposable
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(2);
     }
 
+    public ConnectionPoolMetrics GetMetrics()
+    {
+        lock (_metricsLock)
+        {
+            int activeConnections = _maxPoolSize - _poolLimit.CurrentCount;
+            return new ConnectionPoolMetrics
+            {
+                MaxConnections = _maxPoolSize,
+                ActiveConnections = activeConnections,
+                IdleConnections = _idleConnections.Count,
+                WaitingRequests = _maxPoolSize - _poolLimit.CurrentCount - _idleConnections.Count,
+                TotalCreated = _totalCreated,
+                TotalReused = _totalReused,
+                PeakActiveConnections = _peakActiveConnections,
+                ExhaustedCount = _exhaustedCount
+            };
+        }
+    }
+
     public async Task<IDatabaseConnection> RentAsync(CancellationToken ct)
     {
         DatabaseEvents.OnLog(LogLevel.Debug, "Renting connection from pool...");
+
+        // Check for pool exhaustion
+        if (_poolLimit.CurrentCount == 0)
+        {
+            lock (_metricsLock)
+            {
+                _exhaustedCount++;
+            }
+            DatabaseEvents.OnLog(LogLevel.Warning, "Connection pool exhausted. Waiting for available connection...");
+        }
+
         await _poolLimit.WaitAsync(ct);
 
         while (_idleConnections.TryPop(out IDatabaseConnection? connection))
@@ -32,6 +69,11 @@ internal sealed class ConnectionPool : IDisposable
             if (await IsConnectionHealthy(connection, ct))
             {
                 DatabaseEvents.OnLog(LogLevel.Debug, "Rented idle connection from pool.");
+                lock (_metricsLock)
+                {
+                    _totalReused++;
+                    UpdatePeakConnections();
+                }
                 return connection;
             }
             else
@@ -45,12 +87,26 @@ internal sealed class ConnectionPool : IDisposable
         {
             IDatabaseConnection newConn = await CreateWithRetryAsync(ct);
             DatabaseEvents.OnLog(LogLevel.Debug, "Rented new connection.");
+            lock (_metricsLock)
+            {
+                _totalCreated++;
+                UpdatePeakConnections();
+            }
             return newConn;
         }
         catch
         {
             _poolLimit.Release();
             throw;
+        }
+    }
+
+    private void UpdatePeakConnections()
+    {
+        int active = _maxPoolSize - _poolLimit.CurrentCount;
+        if (active > _peakActiveConnections)
+        {
+            _peakActiveConnections = active;
         }
     }
 

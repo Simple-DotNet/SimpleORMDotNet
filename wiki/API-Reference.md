@@ -88,7 +88,7 @@ Configuration options for a `StaticDbContext`.
 ### Properties
 
 - `string ConnectionString`
-- `int DatabaseType` (0 = SQLite, 1 = PostgreSQL, …)
+- `int DatabaseType` (see Database Types below)
 - `string Host`, `int Port`, `string Database`, `string User`, `string Password`
 - `bool UseCaching`, `int CacheMaxSize`, `TimeSpan CacheSlidingExpiration`
 - `int MaxRetryAttempts`, `TimeSpan RetryDelay`
@@ -307,4 +307,216 @@ Internal services for snapshot‑based change detection.
 
 ---
 
-*This reference covers the public API surface as of version 0.1. For detailed usage examples, refer to the individual topic pages.*
+## Database Types
+
+SimpleORMDotNet supports 9 database types. Use these values with `UseDatabaseType()`:
+
+| Type ID | Database | Status | Protocol |
+|---------|----------|--------|----------|
+| 0 | SQLite | ✅ Production | Native VFS |
+| 1 | PostgreSQL | ✅ Production | Wire Protocol |
+| 3 | Cassandra | ✅ Complete | CQL Binary |
+| 4 | MongoDB | ✅ Complete | Wire Protocol |
+| 5 | CouchDB | ✅ Complete | HTTP REST |
+| 6 | SQL Server | ✅ Complete | TDS Protocol |
+| 7 | MySQL | ✅ Complete | Wire Protocol |
+| 8 | Elasticsearch | ✅ Complete | SQL API (HTTP) |
+| 9 | Redis | ✅ Complete* | RESP2 Protocol |
+
+\* **Redis**: Primary key operations only. See [Redis Guide](Redis-Guide) for limitations.
+
+### Examples
+
+```csharp
+// SQLite
+var options = new DbContextOptionsBuilder()
+    .UseConnectionString("Data Source=app.db")
+    .UseDatabaseType(0)
+    .Build();
+
+// PostgreSQL
+var options = new DbContextOptionsBuilder()
+    .UseConnectionString("Host=localhost;Database=mydb;User=postgres")
+    .UseDatabaseType(1)
+    .Build();
+
+// Elasticsearch
+var options = new DbContextOptionsBuilder()
+    .UseConnectionString("http://localhost:9200")
+    .UseDatabaseType(8)
+    .Build();
+
+// Redis
+var options = new DbContextOptionsBuilder()
+    .UseConnectionString("localhost:6379")
+    .UseDatabaseType(9)
+    .Build();
+```
+
+See [Supported Databases](Supported-Databases) for detailed connection strings and capabilities.
+
+---
+
+## Connection Pooling
+
+SimpleORMDotNet includes built-in connection pooling with automatic tuning.
+
+### ConnectionPoolAttribute
+
+Apply to your `StaticDbContext` to configure pooling:
+
+```csharp
+[StaticDbContext(1)]
+[ConnectionPool(minSize: 5, maxSize: 20)]
+public partial class AppDbContext : StaticDbContext
+{
+    public StaticSet<User> Users { get; set; } = null!;
+}
+```
+
+### Pool Metrics
+
+Access pool metrics via `DatabaseStats`:
+
+```csharp
+await using var db = new AppDbContext(options);
+var stats = db.Stats;
+Console.WriteLine($"Active connections: {stats.ActiveConnections}");
+Console.WriteLine($"Idle connections: {stats.IdleConnections}");
+Console.WriteLine($"Total queries: {stats.TotalQueries}");
+```
+
+See [Connection Pooling](Connection-Pooling) and [Pool Metrics](Pool-Metrics) for details.
+
+---
+
+## Bulk Operations
+
+All `StaticSet<T>` instances support bulk operations for improved performance:
+
+### AddRange
+
+```csharp
+var users = new List<User>
+{
+    new User { Name = "Alice" },
+    new User { Name = "Bob" },
+    new User { Name = "Charlie" }
+};
+
+db.Users.AddRange(users);
+await db.SaveChangesAsync();
+```
+
+### UpdateRange
+
+```csharp
+foreach (var user in users)
+{
+    user.Status = "Active";
+}
+
+db.Users.UpdateRange(users);
+await db.SaveChangesAsync();
+```
+
+### RemoveRange
+
+```csharp
+db.Users.RemoveRange(users);
+await db.SaveChangesAsync();
+```
+
+**Performance**: Bulk operations use database-specific optimizations (e.g., `INSERT INTO ... VALUES (...), (...)` for SQL databases, bulk APIs for NoSQL databases).
+
+See [Bulk Operations](Bulk-Operations) for details.
+
+---
+
+## DX Attributes
+
+Developer experience attributes for common patterns:
+
+### SoftDeleteAttribute
+
+```csharp
+[SoftDelete]
+public class User
+{
+    [PrimaryKey]
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+
+    // Automatically added by source generator:
+    // public bool IsDeleted { get; set; }
+    // public DateTime? DeletedAt { get; set; }
+}
+
+// Remove() marks IsDeleted = true instead of deleting
+db.Users.Remove(user);
+await db.SaveChangesAsync();
+```
+
+### AuditableAttribute
+
+```csharp
+[Auditable]
+public class Product
+{
+    [PrimaryKey]
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+
+    // Automatically added by source generator:
+    // public DateTime CreatedAt { get; set; }
+    // public DateTime? UpdatedAt { get; set; }
+    // public string? CreatedBy { get; set; }
+    // public string? UpdatedBy { get; set; }
+}
+
+// Timestamps automatically set on SaveChangesAsync()
+```
+
+### ConnectionPoolAttribute
+
+```csharp
+[StaticDbContext(1)]
+[ConnectionPool(minSize: 10, maxSize: 50, autoTune: true)]
+public partial class AppDbContext : StaticDbContext { }
+```
+
+See [DX Attributes](DX-Attributes) for all available attributes.
+
+---
+
+## Native AOT Support
+
+SimpleORMDotNet is fully compatible with Native AOT compilation:
+
+### Publishing for AOT
+
+```bash
+dotnet publish -c Release -r win-x64 /p:PublishAot=true
+```
+
+### Requirements
+- .NET 10+
+- Source generators must run during compilation
+- Zero reflection at runtime
+
+### Limitations
+- Migrations must be source-generated (not reflection-based)
+- Dynamic queries not supported (use compile-time LINQ)
+
+See [Native AOT](Native-AOT) for detailed guidance.
+
+---
+
+*This reference covers the public API surface as of version 1.0.0. For detailed usage examples, refer to the individual topic pages.*
+
+**See Also**:
+- [Home](Home) - Full documentation index
+- [Supported Databases](Supported-Databases) - All 9 databases
+- [Configuration](Configuration) - Connection options
+- [Basic CRUD](Basic-CRUD) - CRUD operations
+- [Querying Data](Querying-Data) - LINQ queries

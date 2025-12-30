@@ -120,7 +120,15 @@ public class GeneratorEntry : IIncrementalGenerator
         // 4. Find all configuration methods with [EntityModelBuilder]
         var configMethods = ExtractConfigurationMethods(classDecl, semanticModel, context);
 
-        var model = new ContextModel(classDecl.Identifier.Text, semanticModel.GetDeclaredSymbol(classDecl)?.ContainingNamespace.ToDisplayString() ?? "SimpleORMDotNet.Generated", dbType, entities, configMethods);
+        // 5. Extract DX attributes from context class
+        var connectionPoolConfig = ExtractConnectionPoolConfig(classDecl, semanticModel);
+        var leakDetectionConfig = ExtractLeakDetectionConfig(classDecl, semanticModel);
+
+        var model = new ContextModel(classDecl.Identifier.Text, semanticModel.GetDeclaredSymbol(classDecl)?.ContainingNamespace.ToDisplayString() ?? "SimpleORMDotNet.Generated", dbType, entities, configMethods)
+        {
+            ConnectionPool = connectionPoolConfig,
+            LeakDetection = leakDetectionConfig
+        };
 
         // 5. Generate the source code
         var code = SourceEmitter.Build(model);
@@ -134,11 +142,19 @@ public class GeneratorEntry : IIncrementalGenerator
             .Select(ExtractPropertyModel)
             .ToList();
 
+        // Extract DX attributes from entity
+        var softDeleteConfig = ExtractSoftDeleteConfig(entitySymbol);
+        var auditableConfig = ExtractAuditableConfig(entitySymbol);
+
         return new EntityModel(
             entitySymbol.Name,
             entitySymbol.ContainingNamespace.ToDisplayString(),
             entitySymbol.ToDisplayString(),
-            properties);
+            properties)
+        {
+            SoftDelete = softDeleteConfig,
+            Auditable = auditableConfig
+        };
     }
 
     private PropertyModel ExtractPropertyModel(IPropertySymbol p)
@@ -396,6 +412,127 @@ public class GeneratorEntry : IIncrementalGenerator
             }
         }
         return configMethods;
+    }
+
+    private ConnectionPoolConfig? ExtractConnectionPoolConfig(ClassDeclarationSyntax classDecl, SemanticModel semanticModel)
+    {
+        var classSymbol = semanticModel.GetDeclaredSymbol(classDecl);
+        if (classSymbol == null) return null;
+
+        var attr = classSymbol.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.Name == "ConnectionPoolAttribute");
+        if (attr == null) return null;
+
+        int maxSize = 0;
+        int minIdleSize = 2;
+        int connectionTimeoutSeconds = 30;
+        int idleTimeoutMinutes = 10;
+        int healthCheckIntervalSeconds = 60;
+
+        foreach (var namedArg in attr.NamedArguments)
+        {
+            if (namedArg.Value.Value == null) continue;
+            switch (namedArg.Key)
+            {
+                case "MaxSize": maxSize = (int)namedArg.Value.Value; break;
+                case "MinIdleSize": minIdleSize = (int)namedArg.Value.Value; break;
+                case "ConnectionTimeoutSeconds": connectionTimeoutSeconds = (int)namedArg.Value.Value; break;
+                case "IdleTimeoutMinutes": idleTimeoutMinutes = (int)namedArg.Value.Value; break;
+                case "HealthCheckIntervalSeconds": healthCheckIntervalSeconds = (int)namedArg.Value.Value; break;
+            }
+        }
+
+        return new ConnectionPoolConfig(maxSize, minIdleSize, connectionTimeoutSeconds, idleTimeoutMinutes, healthCheckIntervalSeconds);
+    }
+
+    private ConnectionLeakDetectionConfig? ExtractLeakDetectionConfig(ClassDeclarationSyntax classDecl, SemanticModel semanticModel)
+    {
+        var classSymbol = semanticModel.GetDeclaredSymbol(classDecl);
+        if (classSymbol == null) return null;
+
+        var attr = classSymbol.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.Name == "DetectConnectionLeaksAttribute");
+        if (attr == null) return null;
+
+        int warningTimeoutSeconds = 30;
+        string logLevel = "Warning";
+        bool includeStackTrace = true;
+
+        foreach (var namedArg in attr.NamedArguments)
+        {
+            if (namedArg.Value.Value == null) continue;
+            switch (namedArg.Key)
+            {
+                case "WarningTimeoutSeconds": warningTimeoutSeconds = (int)namedArg.Value.Value; break;
+                case "LogLevel": logLevel = namedArg.Value.Value.ToString(); break;
+                case "IncludeStackTrace": includeStackTrace = (bool)namedArg.Value.Value; break;
+            }
+        }
+
+        return new ConnectionLeakDetectionConfig(warningTimeoutSeconds, logLevel, includeStackTrace);
+    }
+
+    private SoftDeleteConfig? ExtractSoftDeleteConfig(ITypeSymbol entitySymbol)
+    {
+        var attr = entitySymbol.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.Name == "SoftDeleteAttribute");
+        if (attr == null) return null;
+
+        string columnName = "IsDeleted";
+        bool trackDeletedAt = false;
+        string deletedAtColumnName = "DeletedAt";
+        bool trackDeletedBy = false;
+        string deletedByColumnName = "DeletedBy";
+
+        foreach (var namedArg in attr.NamedArguments)
+        {
+            if (namedArg.Value.Value == null) continue;
+            switch (namedArg.Key)
+            {
+                case "ColumnName": columnName = (string)namedArg.Value.Value; break;
+                case "TrackDeletedAt": trackDeletedAt = (bool)namedArg.Value.Value; break;
+                case "DeletedAtColumnName": deletedAtColumnName = (string)namedArg.Value.Value; break;
+                case "TrackDeletedBy": trackDeletedBy = (bool)namedArg.Value.Value; break;
+                case "DeletedByColumnName": deletedByColumnName = (string)namedArg.Value.Value; break;
+            }
+        }
+
+        return new SoftDeleteConfig(columnName, trackDeletedAt, deletedAtColumnName, trackDeletedBy, deletedByColumnName);
+    }
+
+    private AuditableConfig? ExtractAuditableConfig(ITypeSymbol entitySymbol)
+    {
+        var attr = entitySymbol.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.Name == "AuditableAttribute");
+        if (attr == null) return null;
+
+        bool trackCreatedAt = true;
+        string createdAtColumnName = "CreatedAt";
+        bool trackUpdatedAt = true;
+        string updatedAtColumnName = "UpdatedAt";
+        bool trackCreatedBy = false;
+        string createdByColumnName = "CreatedBy";
+        bool trackUpdatedBy = false;
+        string updatedByColumnName = "UpdatedBy";
+
+        foreach (var namedArg in attr.NamedArguments)
+        {
+            if (namedArg.Value.Value == null) continue;
+            switch (namedArg.Key)
+            {
+                case "TrackCreatedAt": trackCreatedAt = (bool)namedArg.Value.Value; break;
+                case "CreatedAtColumnName": createdAtColumnName = (string)namedArg.Value.Value; break;
+                case "TrackUpdatedAt": trackUpdatedAt = (bool)namedArg.Value.Value; break;
+                case "UpdatedAtColumnName": updatedAtColumnName = (string)namedArg.Value.Value; break;
+                case "TrackCreatedBy": trackCreatedBy = (bool)namedArg.Value.Value; break;
+                case "CreatedByColumnName": createdByColumnName = (string)namedArg.Value.Value; break;
+                case "TrackUpdatedBy": trackUpdatedBy = (bool)namedArg.Value.Value; break;
+                case "UpdatedByColumnName": updatedByColumnName = (string)namedArg.Value.Value; break;
+            }
+        }
+
+        return new AuditableConfig(trackCreatedAt, createdAtColumnName, trackUpdatedAt, updatedAtColumnName,
+            trackCreatedBy, createdByColumnName, trackUpdatedBy, updatedByColumnName);
     }
 
 }
