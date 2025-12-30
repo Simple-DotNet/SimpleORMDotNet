@@ -121,4 +121,49 @@ public class ChangeTracker
         }
         return false;
     }
+
+    /// <summary>
+    /// Gets the entity state for a specific entity.
+    /// </summary>
+    /// <typeparam name="T">The entity type.</typeparam>
+    /// <param name="entity">The entity instance.</param>
+    /// <returns>The entity state, or Unchanged if not tracked.</returns>
+    public EntityState GetEntityState<T>(T entity) where T : class
+    {
+        if (_trackedEntities.TryGetValue(entity, out var entry))
+        {
+            return entry.State;
+        }
+        return EntityState.Unchanged;
+    }
+
+    /// <summary>
+    /// Gets the original values for a specific entity.
+    /// </summary>
+    /// <typeparam name="T">The entity type.</typeparam>
+    /// <param name="entity">The entity instance.</param>
+    /// <returns>The original values array, or null if not tracked.</returns>
+    public object?[]? GetOriginalValues<T>(T entity) where T : class
+    {
+        if (_trackedEntities.TryGetValue(entity, out var entry))
+        {
+            return entry.OriginalValues;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Gets the modified properties for a specific entity.
+    /// </summary>
+    /// <typeparam name="T">The entity type.</typeparam>
+    /// <param name="entity">The entity instance.</param>
+    /// <returns>The modified properties bit array, or null if not tracked or unchanged.</returns>
+    public System.Collections.BitArray? GetModifiedProperties<T>(T entity) where T : class
+    {
+        if (_trackedEntities.TryGetValue(entity, out var entry))
+        {
+            return entry.ModifiedProperties;
+        }
+        return null;
+    }
 }

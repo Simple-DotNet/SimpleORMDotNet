@@ -156,6 +156,21 @@ public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
     }
 
     /// <summary>
+    /// Implemented by source generator - retrieves all entities from the table.
+    /// </summary>
+    public abstract Task<List<TEntity>> ToListAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Implemented by source generator - filters entities using a LINQ expression.
+    /// </summary>
+    public abstract Task<List<TEntity>> WhereAsync(System.Linq.Expressions.Expression<Func<TEntity, bool>> predicate, CancellationToken ct = default);
+
+    /// <summary>
+    /// Implemented by source generator - finds an entity by its primary key.
+    /// </summary>
+    public abstract Task<TEntity?> FindAsync(object id, CancellationToken ct = default);
+
+    /// <summary>
     /// This method is implemented by the Source Generator to perform the actual SQL.
     /// </summary>
     async Task<int> IStaticSet.CommitChangesAsync(IDatabaseConnection connection, CancellationToken ct)

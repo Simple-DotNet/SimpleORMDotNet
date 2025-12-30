@@ -312,6 +312,61 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
         }
     }
 
+    /// <summary>
+    /// Provides access to a StaticSet for a given entity type.
+    /// Note: The entity type must have a corresponding property defined on your DbContext.
+    /// This method uses reflection to find the matching StaticSet property.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type</typeparam>
+    /// <returns>The StaticSet for the specified entity type</returns>
+    /// <exception cref="InvalidOperationException">If no StaticSet property exists for the entity type</exception>
+    public StaticSet<TEntity> Set<TEntity>() where TEntity : class
+    {
+        var entityType = typeof(TEntity);
+        var contextType = GetType();
+
+        // Find a property that returns StaticSet<TEntity>
+        var setProperty = contextType.GetProperties()
+            .FirstOrDefault(p => p.PropertyType == typeof(StaticSet<TEntity>));
+
+        if (setProperty == null)
+        {
+            throw new InvalidOperationException(
+                $"No StaticSet<{entityType.Name}> property found on {contextType.Name}. " +
+                $"Please add a property like: public StaticSet<{entityType.Name}> {entityType.Name}s {{ get; set; }}");
+        }
+
+        var setInstance = setProperty.GetValue(this) as StaticSet<TEntity>;
+        if (setInstance == null)
+        {
+            throw new InvalidOperationException($"StaticSet<{entityType.Name}> property is null.");
+        }
+
+        return setInstance;
+    }
+
+    /// <summary>
+    /// Provides access to change tracking information for a specific entity.
+    /// Returns an EntityEntry that exposes entity state, original values, and modified properties.
+    /// </summary>
+    /// <typeparam name="TEntity">The entity type</typeparam>
+    /// <param name="entity">The entity instance</param>
+    /// <returns>An EntityEntry for the specified entity</returns>
+    public EntityEntry<TEntity> Entry<TEntity>(TEntity entity) where TEntity : class
+    {
+        if (entity == null)
+        {
+            throw new ArgumentNullException(nameof(entity));
+        }
+
+        // Try to find the entity in the ChangeTracker
+        var state = ChangeTracker.GetEntityState(entity);
+        var originalValues = ChangeTracker.GetOriginalValues(entity);
+        var modifiedProperties = ChangeTracker.GetModifiedProperties(entity);
+
+        return new EntityEntry<TEntity>(entity, state, originalValues, modifiedProperties);
+    }
+
     public void Dispose()
     {
         GC.SuppressFinalize(this);

@@ -115,4 +115,83 @@ public static class StaticSetExtensions
             "AnyAsync requires source generator support. " +
             "Use Where().ToListAsync().Any() as a workaround.");
     }
+
+    /// <summary>
+    /// Returns the first element that matches the predicate, or null if no match is found.
+    /// This is a convenience method equivalent to WhereAsync(predicate).FirstOrDefault().
+    /// </summary>
+    /// <typeparam name="T">Entity type</typeparam>
+    /// <param name="set">The StaticSet instance</param>
+    /// <param name="predicate">Condition to match</param>
+    /// <param name="ct">Cancellation token</param>
+    /// <returns>The first matching entity or null</returns>
+    public static async System.Threading.Tasks.Task<T?> FirstOrDefaultAsync<T>(
+        this StaticSet<T> set,
+        System.Linq.Expressions.Expression<Func<T, bool>> predicate,
+        System.Threading.CancellationToken ct = default) where T : class
+    {
+        if (set == null) throw new ArgumentNullException(nameof(set));
+        if (predicate == null) throw new ArgumentNullException(nameof(predicate));
+
+        // Use the abstract WhereAsync method
+        var results = await set.WhereAsync(predicate, ct);
+        return results.Count > 0 ? results[0] : null;
+    }
+
+    /// <summary>
+    /// Returns the first element from the set, or null if the set is empty.
+    /// </summary>
+    /// <typeparam name="T">Entity type</typeparam>
+    /// <param name="set">The StaticSet instance</param>
+    /// <param name="ct">Cancellation token</param>
+    /// <returns>The first entity or null</returns>
+    public static async System.Threading.Tasks.Task<T?> FirstOrDefaultAsync<T>(
+        this StaticSet<T> set,
+        System.Threading.CancellationToken ct = default) where T : class
+    {
+        if (set == null) throw new ArgumentNullException(nameof(set));
+
+        // Use the abstract ToListAsync method
+        var results = await set.ToListAsync(ct);
+        return results.Count > 0 ? results[0] : null;
+    }
+
+    /// <summary>
+    /// Returns the number of entities in the set.
+    /// Note: This loads all entities into memory. For large datasets, consider using raw SQL COUNT queries.
+    /// </summary>
+    /// <typeparam name="T">Entity type</typeparam>
+    /// <param name="set">The StaticSet instance</param>
+    /// <param name="ct">Cancellation token</param>
+    /// <returns>The count of entities</returns>
+    public static async System.Threading.Tasks.Task<int> CountAsync<T>(
+        this StaticSet<T> set,
+        System.Threading.CancellationToken ct = default) where T : class
+    {
+        if (set == null) throw new ArgumentNullException(nameof(set));
+
+        var results = await set.ToListAsync(ct);
+        return results.Count;
+    }
+
+    /// <summary>
+    /// Returns the number of entities that match the predicate.
+    /// Note: This loads matching entities into memory. For large datasets, consider using raw SQL COUNT queries.
+    /// </summary>
+    /// <typeparam name="T">Entity type</typeparam>
+    /// <param name="set">The StaticSet instance</param>
+    /// <param name="predicate">Condition to count</param>
+    /// <param name="ct">Cancellation token</param>
+    /// <returns>The count of matching entities</returns>
+    public static async System.Threading.Tasks.Task<int> CountAsync<T>(
+        this StaticSet<T> set,
+        System.Linq.Expressions.Expression<Func<T, bool>> predicate,
+        System.Threading.CancellationToken ct = default) where T : class
+    {
+        if (set == null) throw new ArgumentNullException(nameof(set));
+        if (predicate == null) throw new ArgumentNullException(nameof(predicate));
+
+        var results = await set.WhereAsync(predicate, ct);
+        return results.Count;
+    }
 }
