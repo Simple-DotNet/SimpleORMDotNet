@@ -51,6 +51,22 @@ internal static class SourceEmitter
             sb.AppendLine($"    public {entity.Name}Set_Generated {entity.Name} {{ get; }}");
         }
 
+        // Generate Set<T>() method for dynamic access without reflection
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// Provides access to a StaticSet for a given entity type.");
+        sb.AppendLine("    /// This is a source-generated method with no reflection overhead.");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public new StaticSet<T> Set<T>() where T : class");
+        sb.AppendLine("    {");
+        for (int i = 0; i < model.Entities.Count; i++)
+        {
+            var entity = model.Entities[i];
+            sb.AppendLine($"        if (typeof(T) == typeof({entity.FullName})) return (StaticSet<T>)(object)this.{entity.Name};");
+        }
+        sb.AppendLine($"        throw new InvalidOperationException($\"No StaticSet for entity type {{typeof(T).Name}} found in {model.Name}. Available types: {string.Join(", ", model.Entities.Select(e => e.Name))}\");");
+        sb.AppendLine("    }");
+
         // Generate PropertyAccessor registration for all entities
         sb.AppendLine();
         sb.AppendLine("    static " + model.Name + "()");

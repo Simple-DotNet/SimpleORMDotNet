@@ -314,35 +314,18 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
 
     /// <summary>
     /// Provides access to a StaticSet for a given entity type.
-    /// Note: The entity type must have a corresponding property defined on your DbContext.
-    /// This method uses reflection to find the matching StaticSet property.
+    /// Note: This method is overridden by the source generator with a compile-time implementation.
+    /// This base implementation is only called if the source generator hasn't run.
     /// </summary>
     /// <typeparam name="TEntity">The entity type</typeparam>
     /// <returns>The StaticSet for the specified entity type</returns>
-    /// <exception cref="InvalidOperationException">If no StaticSet property exists for the entity type</exception>
-    public StaticSet<TEntity> Set<TEntity>() where TEntity : class
+    /// <exception cref="InvalidOperationException">If no StaticSet property exists for the entity type or source generator hasn't run</exception>
+    public virtual StaticSet<TEntity> Set<TEntity>() where TEntity : class
     {
-        var entityType = typeof(TEntity);
-        var contextType = GetType();
-
-        // Find a property that returns StaticSet<TEntity>
-        var setProperty = contextType.GetProperties()
-            .FirstOrDefault(p => p.PropertyType == typeof(StaticSet<TEntity>));
-
-        if (setProperty == null)
-        {
-            throw new InvalidOperationException(
-                $"No StaticSet<{entityType.Name}> property found on {contextType.Name}. " +
-                $"Please add a property like: public StaticSet<{entityType.Name}> {entityType.Name}s {{ get; set; }}");
-        }
-
-        var setInstance = setProperty.GetValue(this) as StaticSet<TEntity>;
-        if (setInstance == null)
-        {
-            throw new InvalidOperationException($"StaticSet<{entityType.Name}> property is null.");
-        }
-
-        return setInstance;
+        throw new InvalidOperationException(
+            $"Set<{typeof(TEntity).Name}>() cannot be called on the base StaticDbContext. " +
+            $"The source generator should have created an override of this method in your DbContext class. " +
+            $"Please ensure the source generator is running and your project builds successfully.");
     }
 
     /// <summary>
