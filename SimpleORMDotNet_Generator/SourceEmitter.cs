@@ -293,7 +293,7 @@ internal static class SourceEmitter
     private static string GenerateToListAsync(EntityModel entity)
     {
         StringBuilder sb = new StringBuilder();
-        sb.AppendLine($"    public async Task<List<{entity.FullName}>> ToListAsync(CancellationToken ct = default)");
+        sb.AppendLine($"    public override async Task<List<{entity.FullName}>> ToListAsync(CancellationToken ct = default)");
         sb.AppendLine("    {");
 
         string sql = $"SELECT * FROM {entity.Name}";
@@ -310,7 +310,7 @@ internal static class SourceEmitter
     private static string GenerateWhereAsync(EntityModel entity)
     {
         StringBuilder sb = new StringBuilder();
-        sb.AppendLine($"    public async Task<List<{entity.FullName}>> WhereAsync(Expression<Func<{entity.FullName}, bool>> predicate, CancellationToken ct = default)");
+        sb.AppendLine($"    public override async Task<List<{entity.FullName}>> WhereAsync(Expression<Func<{entity.FullName}, bool>> predicate, CancellationToken ct = default)");
         sb.AppendLine("    {");
         sb.AppendLine($"        var dbType = ((StaticDbContext)_context).Options.DatabaseType;");
         sb.AppendLine($"        var translator = new QueryTranslator<{entity.FullName}>(dbType);");
@@ -368,9 +368,10 @@ internal static class SourceEmitter
 
         string paramName = DialectHelper.GetParameterName(dbType, 0);
         StringBuilder sb = new StringBuilder();
-        sb.AppendLine($"    public async Task<{entity.FullName}?> FindAsync({pk.ColumnType} id, CancellationToken ct = default)");
+        sb.AppendLine($"    public override async Task<{entity.FullName}?> FindAsync(object id, CancellationToken ct = default)");
         sb.AppendLine("    {");
-        sb.AppendLine($"        var cached = GetFromCache(id);");
+        sb.AppendLine($"        var typedId = ({pk.ColumnType})id;");
+        sb.AppendLine($"        var cached = GetFromCache(typedId);");
         sb.AppendLine($"        if (cached != null) return cached;");
 
         string whereClause = $"WHERE {pk.Name} = {paramName}";
@@ -379,11 +380,11 @@ internal static class SourceEmitter
             whereClause += $" AND {entity.SoftDelete.ColumnName} = false";
         }
 
-        sb.AppendLine($"        var results = await FromSqlRawAsync(\"SELECT * FROM {entity.Name} {whereClause}\", new object?[] {{ id }}, ct);");
+        sb.AppendLine($"        var results = await FromSqlRawAsync(\"SELECT * FROM {entity.Name} {whereClause}\", new object?[] {{ typedId }}, ct);");
         sb.AppendLine($"        var resultEntity = results.FirstOrDefault();");
         sb.AppendLine($"        if (resultEntity != null)");
         sb.AppendLine($"        {{");
-        sb.AppendLine($"            SetInCache(id, resultEntity);");
+        sb.AppendLine($"            SetInCache(typedId, resultEntity);");
         sb.AppendLine($"        }}");
         sb.AppendLine($"        return resultEntity;");
         sb.AppendLine("    }");

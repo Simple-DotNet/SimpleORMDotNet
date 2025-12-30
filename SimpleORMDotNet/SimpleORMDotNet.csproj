@@ -5,7 +5,7 @@
         <LangVersion>latestmajor</LangVersion>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
-        <Version>1.0.2</Version>
+        <Version>1.0.3</Version>
         <AssemblyName>SimpleORMDotNet</AssemblyName>
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 
@@ -14,8 +14,8 @@
         <Title>SimpleORMDotNet - High-Performance Native AOT ORM</Title>
         <Authors>SentorX</Authors>
         <Company>SimpleORMDotNet Project</Company>
-        <Description>High-performance, dependency-free ORM for .NET 10+ with Native AOT support. Zero reflection, blazing-fast startup, minimal memory footprint. Built-in support for SQLite, PostgreSQL, MySQL, MongoDB, CouchDB, Cassandra. Automatic schema migrations, source-generated property accessors, and custom connection pooling. Perfect for serverless, microservices, and high-performance APIs.</Description>
-        <PackageTags>orm;aot;native-aot;database;sqlite;postgresql;mysql;mongodb;cassandra;couchdb;high-performance;zero-reflection;source-generator;microservices;serverless;linq;entity-framework;alternative</PackageTags>
+        <Description>High-performance, dependency-free ORM for .NET 10+ with Native AOT support. Zero reflection, blazing-fast startup, minimal memory footprint. Built-in support for 9 databases: SQLite, PostgreSQL, MySQL, SQL Server, MongoDB, CouchDB, Cassandra, Elasticsearch, Redis. Automatic schema migrations, source-generated property accessors, and custom connection pooling. Perfect for serverless, microservices, and high-performance APIs.</Description>
+        <PackageTags>orm;aot;native-aot;database;sqlite;postgresql;mysql;sqlserver;mongodb;cassandra;couchdb;elasticsearch;redis;high-performance;zero-reflection;source-generator;microservices;serverless;linq;entity-framework;alternative</PackageTags>
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageReadmeFile>readme.md</PackageReadmeFile>
         <PackageProjectUrl>https://simpledotnet.com/projects/simple-orm-dotnet/</PackageProjectUrl>
@@ -23,7 +23,7 @@
         <RepositoryType>git</RepositoryType>
 
         <Copyright>Copyright © 2025 SentorX</Copyright>
-        <PackageReleaseNotes>v1.0.0: Production-ready release with Native AOT support, automatic migrations, 6 database providers, comprehensive documentation, and extensive testing. 1.5-10x faster than EF Core in most scenarios.</PackageReleaseNotes>
+        <PackageReleaseNotes>v1.0.3: Added Elasticsearch and Redis support (9 databases total). Added FirstOrDefaultAsync, CountAsync, Set&lt;T&gt;(), Entry(), ExecuteSqlRawAsync API methods. Source-generated Set&lt;T&gt;() with zero reflection. All abstract methods properly overridden. 100% AOT-compatible.</PackageReleaseNotes>
         <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
 
         <!-- AOT compatibility -->
