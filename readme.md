@@ -13,18 +13,21 @@ A high-performance, dependency-free ORM for .NET 10+, specifically designed for 
 
 ## Supported Databases
 
-| Database | Type ID | Status |
-|----------|---------|--------|
-| SQLite   | 0       | ✅ Implemented |
-| PostgreSQL | 1     | ✅ Implemented |
-| Oracle   | 2       | ✅ Available (optional provider) |
-| Cassandra| 3       | ✅ Implemented (raw) |
-| MongoDB  | 4       | ✅ Implemented (raw) |
-| CouchDB  | 5       | ✅ Implemented (raw) |
-| Azure SQL / SQL Server | 6 | ✅ Available (optional provider) |
-| Amazon Aurora / MySQL | 7 | ✅ Implemented (raw) |
+| Database | Type ID | Status | Use Case |
+|----------|---------|--------|----------|
+| SQLite   | 0       | ✅ Implemented | Embedded, local storage |
+| PostgreSQL | 1     | ✅ Implemented | General-purpose SQL |
+| Cassandra| 3       | ✅ Implemented | Wide-column NoSQL |
+| MongoDB  | 4       | ✅ Implemented | Document NoSQL |
+| CouchDB  | 5       | ✅ Implemented | Document NoSQL, HTTP |
+| SQL Server | 6 | ✅ Implemented | Enterprise SQL |
+| MySQL | 7 | ✅ Implemented | General-purpose SQL |
+| Elasticsearch | 8 | ✅ Implemented | Full-text search, analytics |
+| Redis | 9 | ✅ Implemented* | Key-value cache, sessions |
 
-Optional provider packages are available for Oracle and SQL Server (see [Database Providers](/wiki/Database-Providers.md)).
+*Redis supports primary key operations only (FindAsync, Add, Update, Remove). Complex WHERE queries are not supported due to its key-value architecture.
+
+All database protocols are implemented natively with **zero external dependencies**.
 
 ## Installation
 

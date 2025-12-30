@@ -122,15 +122,22 @@ The `IDatabaseConnection` interface (and `StaticDbContext` in a limited way) pro
 - **EnableCaching(bool)**: Enables or disables the L1 entity cache (default is true).
 - **ConfigureRetries(int, TimeSpan)**: Configures the automatic reconnection policy.
 
-## Database Dialects
+## Database Types
 
-| Value | Database | Support Status |
-|---|---|---|
-| 0 | SQLite | Full |
-| 1 | PostgreSQL | Full |
-| 2 | Oracle | Optional provider (ADO.NET) |
-| 3 | Apache Cassandra | Raw protocol |
-| 4 | MongoDB | Raw protocol |
-| 5 | CouchDB | Raw protocol |
-| 6 | Azure SQL / SQL Server | Optional provider (ADO.NET) |
-| 7 | Amazon Aurora / MySQL | Raw protocol |
+SimpleORMDotNet supports **9 databases** with native protocol implementations:
+
+| Type ID | Database | Status | Protocol | Default Port |
+|---------|----------|--------|----------|--------------|
+| 0 | SQLite | ✅ Production | Native VFS | N/A (file-based) |
+| 1 | PostgreSQL | ✅ Production | Wire Protocol | 5432 |
+| 3 | Cassandra | ✅ Complete | CQL Binary | 9042 |
+| 4 | MongoDB | ✅ Complete | Wire Protocol | 27017 |
+| 5 | CouchDB | ✅ Complete | HTTP REST | 5984 |
+| 6 | SQL Server | ✅ Complete | TDS Protocol | 1433 |
+| 7 | MySQL | ✅ Complete | Wire Protocol | 3306 |
+| 8 | Elasticsearch | ✅ Complete | SQL API (HTTP) | 9200 |
+| 9 | Redis | ✅ Complete* | RESP2 Protocol | 6379 |
+
+\* **Redis**: Primary key operations only. See [Redis Guide](Redis-Guide) for limitations.
+
+**See**: [Supported Databases](Supported-Databases) for detailed capabilities and connection examples.

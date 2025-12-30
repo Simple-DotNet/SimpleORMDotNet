@@ -1,5 +1,6 @@
 ﻿using SimpleORMDotNet.Core.Infrastructure;
 using SimpleORMDotNet.Core;
+using SimpleORMDotNet.Core.Migrations;
 
 namespace SimpleORMDotNet;
 
@@ -18,6 +19,14 @@ public class DbContextOptions
     public int MaxRetryAttempts { get; internal set; } = 3;
     public TimeSpan RetryDelay { get; internal set; } = TimeSpan.FromSeconds(2);
     public ChangeTrackingOptions ChangeTracking { get; internal set; } = new ChangeTrackingOptions();
+    public MigrationOptions MigrationOptions { get; internal set; } = new();
+
+    // Connection Pool Options
+    public int MaxPoolSize { get; internal set; } = 0; // 0 = auto-detect
+    public int MinIdleSize { get; internal set; } = 2;
+    public TimeSpan ConnectionTimeout { get; internal set; } = TimeSpan.FromSeconds(30);
+    public TimeSpan IdleTimeout { get; internal set; } = TimeSpan.FromMinutes(10);
+    public TimeSpan HealthCheckInterval { get; internal set; } = TimeSpan.FromSeconds(60);
 }
 
 public class DbContextOptionsBuilder
@@ -94,6 +103,37 @@ public class DbContextOptionsBuilder
     public DbContextOptionsBuilder ConfigureChangeTracking(Action<ChangeTrackingOptions> configure)
     {
         configure(_options.ChangeTracking);
+        return this;
+    }
+
+    public DbContextOptionsBuilder UseMigrationStrategy(MigrationStrategy strategy)
+    {
+        _options.MigrationOptions.Strategy = strategy;
+        return this;
+    }
+
+    public DbContextOptionsBuilder ConfigureMigrations(Action<MigrationOptions> configure)
+    {
+        configure(_options.MigrationOptions);
+        return this;
+    }
+
+    public DbContextOptionsBuilder ConfigureConnectionPool(int maxSize = 0, int minIdle = 2)
+    {
+        _options.MaxPoolSize = maxSize;
+        _options.MinIdleSize = minIdle;
+        return this;
+    }
+
+    public DbContextOptionsBuilder WithConnectionTimeout(TimeSpan timeout)
+    {
+        _options.ConnectionTimeout = timeout;
+        return this;
+    }
+
+    public DbContextOptionsBuilder WithIdleTimeout(TimeSpan timeout)
+    {
+        _options.IdleTimeout = timeout;
         return this;
     }
 

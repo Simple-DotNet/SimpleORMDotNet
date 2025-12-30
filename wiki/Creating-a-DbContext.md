@@ -21,14 +21,23 @@ public partial class AppDbContext : StaticDbContext
 
 ## Database Type Values
 
-- `0`: SQLite
-- `1`: PostgreSQL
-- `2`: Oracle (optional provider) (ADO.NET)
-- `3`: Cassandra (implemented raw)
-- `4`: MongoDB (implemented raw)
-- `5`: CouchDB (implemented raw)
-- `6`: Azure SQL / SQL Server (optional provider) (ADO.NET)
-- `7`: Amazon Aurora / MySQL (implemented raw)
+SimpleORMDotNet supports **9 databases**:
+
+| Type ID | Database | Protocol |
+|---------|----------|----------|
+| 0 | SQLite | Native VFS |
+| 1 | PostgreSQL | Wire Protocol |
+| 3 | Cassandra | CQL Binary |
+| 4 | MongoDB | Wire Protocol |
+| 5 | CouchDB | HTTP REST |
+| 6 | SQL Server | TDS Protocol |
+| 7 | MySQL | Wire Protocol |
+| 8 | Elasticsearch | SQL API (HTTP) |
+| 9 | Redis* | RESP2 Protocol |
+
+\* **Redis**: Primary key operations only. See [Redis Guide](Redis-Guide) for limitations.
+
+**See**: [Supported Databases](Supported-Databases) for detailed connection examples and capabilities.
 
 ## Constructors
 
