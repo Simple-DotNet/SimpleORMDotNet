@@ -133,10 +133,11 @@ internal sealed class RedisConnection : IDatabaseConnection
         return new RedisDataReader("{}");
     }
 
-    public async Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public async Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
     {
         // Parse INSERT/UPDATE/DELETE and translate to Redis SET/DEL
         sql = sql.Trim();
+        int rowsAffected = 0;
 
         if (sql.StartsWith("DELETE", StringComparison.OrdinalIgnoreCase))
         {
@@ -163,11 +164,20 @@ internal sealed class RedisConnection : IDatabaseConnection
             if (tableName != null && id != null)
             {
                 await SendCommandAsync(ct, "DEL", $"{tableName}:{id}");
-                await RedisProtocol.ReadResponseAsync(_stream, ct);
+                var response = await RedisProtocol.ReadResponseAsync(_stream, ct);
+                // Redis DEL returns integer indicating number of keys deleted
+                if (response is int deletedCount)
+                {
+                    rowsAffected = deletedCount;
+                }
+                else
+                {
+                    rowsAffected = 1;
+                }
             }
         }
 
-        await Task.CompletedTask;
+        return rowsAffected;
     }
 
     public async Task<object?> ExecuteScalarAsync(string sql, object?[] parameters, CancellationToken ct)

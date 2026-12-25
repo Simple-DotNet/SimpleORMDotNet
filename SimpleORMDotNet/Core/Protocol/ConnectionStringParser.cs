@@ -36,11 +36,34 @@ internal static class ConnectionStringParser
                 ReadOnlySpan<char> key = pair[..eqIndex].Trim();
                 ReadOnlySpan<char> value = pair[(eqIndex + 1)..].Trim();
 
-                if (key.Equals("Host", StringComparison.OrdinalIgnoreCase) || key.Equals("Server", StringComparison.OrdinalIgnoreCase) || key.Equals("Data Source", StringComparison.OrdinalIgnoreCase)) host = value.ToString();
-                else if (key.Equals("Port", StringComparison.OrdinalIgnoreCase)) port = int.Parse(value);
-                else if (key.Equals("User", StringComparison.OrdinalIgnoreCase) || key.Equals("User Id", StringComparison.OrdinalIgnoreCase) || key.Equals("Uid", StringComparison.OrdinalIgnoreCase)) user = value.ToString();
-                else if (key.Equals("Password", StringComparison.OrdinalIgnoreCase) || key.Equals("Pwd", StringComparison.OrdinalIgnoreCase)) password = value.ToString();
-                else if (key.Equals("Database", StringComparison.OrdinalIgnoreCase) || key.Equals("Initial Catalog", StringComparison.OrdinalIgnoreCase)) database = value.ToString();
+                // For SQLite, Data Source maps to Database, not Host
+                if (key.Equals("Data Source", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (dbType == 0) // SQLite
+                        database = value.ToString();
+                    else
+                        host = value.ToString();
+                }
+                else if (key.Equals("Host", StringComparison.OrdinalIgnoreCase) || key.Equals("Server", StringComparison.OrdinalIgnoreCase))
+                {
+                    host = value.ToString();
+                }
+                else if (key.Equals("Port", StringComparison.OrdinalIgnoreCase))
+                {
+                    port = int.Parse(value);
+                }
+                else if (key.Equals("User", StringComparison.OrdinalIgnoreCase) || key.Equals("User Id", StringComparison.OrdinalIgnoreCase) || key.Equals("Uid", StringComparison.OrdinalIgnoreCase))
+                {
+                    user = value.ToString();
+                }
+                else if (key.Equals("Password", StringComparison.OrdinalIgnoreCase) || key.Equals("Pwd", StringComparison.OrdinalIgnoreCase))
+                {
+                    password = value.ToString();
+                }
+                else if (key.Equals("Database", StringComparison.OrdinalIgnoreCase) || key.Equals("Initial Catalog", StringComparison.OrdinalIgnoreCase))
+                {
+                    database = value.ToString();
+                }
             }
 
             start = end + 1;
@@ -48,13 +71,13 @@ internal static class ConnectionStringParser
 
         DatabaseEvents.OnLog(LogLevel.Debug, $"Successfully parsed connection settings. Host: {host}, Database: {database}");
 
-        return new ConnectionSettings 
-        { 
-            Host = host, 
-            Port = port, 
-            User = user, 
+        return new ConnectionSettings
+        {
+            Host = host,
+            Port = port,
+            User = user,
             Password = password,
-            Database = database 
+            Database = database
         };
     }
 

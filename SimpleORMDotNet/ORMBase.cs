@@ -7,6 +7,8 @@ using SimpleORMDotNet.Core.Events;
 using SimpleORMDotNet.Core.Infrastructure;
 using System;
 using System.Collections;
+using System.Linq;
+using System.Linq.Expressions;
 
 namespace SimpleORMDotNet;
 
@@ -23,21 +25,27 @@ internal interface IStaticSet
 /// The base class for a specific table (e.g. UserStaticSet).
 /// </summary>
 /// <typeparam name="TEntity">The user's entity class.</typeparam>
-public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
+public abstract class StaticSet<TEntity> : IStaticSet, IQueryable<TEntity> where TEntity : class
 {
     protected readonly StaticDbContext _context;
-    
+
     // We keep a simple queue of actions to perform during SaveChanges.
     protected readonly Queue<EntityEntry<TEntity>> _pendingChanges = new Queue<EntityEntry<TEntity>>();
     private readonly Dictionary<TEntity, EntityEntry<TEntity>> _trackedEntities = new Dictionary<TEntity, EntityEntry<TEntity>>();
     private readonly object _lock = new();
-    
+
     // L1 Cache
     private LruCache<object, TEntity>? _cache;
 
     private bool IsCachingEnabled => _context.Options.UseCaching && _context.Options.CacheMaxSize > 0;
-    
+
     private LruCache<object, TEntity>? Cache => IsCachingEnabled ? _cache ??= new LruCache<object, TEntity>(_context.Options.CacheMaxSize) : null;
+
+    /// <summary>
+    /// Indicates whether this query should track entities. When false, entities won't be tracked by the ChangeTracker.
+    /// Set to false via AsNoTracking() extension method.
+    /// </summary>
+    public bool IsTrackingEnabled { get; internal set; } = true;
 
     protected StaticSet(StaticDbContext context)
     {
@@ -98,6 +106,16 @@ public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
         _context.MarkAsDirty(this);
     }
 
+    /// <summary>
+    /// Adds an entity to the set asynchronously. This is provided for EF Core API compatibility.
+    /// The actual insert happens during SaveChangesAsync().
+    /// </summary>
+    public Task AddAsync(TEntity entity, CancellationToken ct = default)
+    {
+        Add(entity);
+        return Task.CompletedTask;
+    }
+
     public void Remove(TEntity entity)
     {
         lock (_lock) _pendingChanges.Enqueue(new EntityEntry<TEntity>(entity, EntityState.Deleted));
@@ -114,6 +132,12 @@ public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
 
     protected void TrackEntity(TEntity entity, EntityState initialState = EntityState.Unchanged)
     {
+        // Skip tracking if IsTrackingEnabled is false (AsNoTracking was called)
+        if (!IsTrackingEnabled)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             if (!_trackedEntities.ContainsKey(entity))
@@ -150,6 +174,15 @@ public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
 
     public abstract Task<List<TEntity>> FromSqlRawAsync(string sql, object?[] parameters, CancellationToken ct = default);
 
+    /// <summary>
+    /// Executes a raw SQL query and returns entities synchronously.
+    /// Provided for synchronous scenarios - prefer FromSqlRawAsync when possible.
+    /// </summary>
+    public List<TEntity> FromSqlRaw(string sql, object?[] parameters)
+    {
+        return FromSqlRawAsync(sql, parameters).GetAwaiter().GetResult();
+    }
+
     public async Task<List<TEntity>> FromSqlInterpolatedAsync(FormattableString query, CancellationToken ct = default)
     {
         return await FromSqlRawAsync(query.Format, query.GetArguments(), ct);
@@ -169,6 +202,12 @@ public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
     /// Implemented by source generator - finds an entity by its primary key.
     /// </summary>
     public abstract Task<TEntity?> FindAsync(object id, CancellationToken ct = default);
+
+    /// <summary>
+    /// Deletes all entities matching the predicate without loading them into memory.
+    /// Returns the number of rows deleted.
+    /// </summary>
+    public abstract Task<int> ExecuteDeleteAsync(System.Linq.Expressions.Expression<Func<TEntity, bool>> predicate, CancellationToken ct = default);
 
     /// <summary>
     /// This method is implemented by the Source Generator to perform the actual SQL.
@@ -194,16 +233,38 @@ public abstract class StaticSet<TEntity> : IStaticSet where TEntity : class
 
     // The Generator will override this to run "INSERT INTO...", "DELETE FROM...", etc.
     protected abstract Task<int> ExecuteOperationAsync(IDatabaseConnection connection, EntityEntry<TEntity> entry, CancellationToken ct);
+
+    // IQueryable<TEntity> implementation - provides compatibility with code expecting IQueryable
+    Type IQueryable.ElementType => typeof(TEntity);
+    Expression IQueryable.Expression => Expression.Constant(this);
+    IQueryProvider IQueryable.Provider => throw new NotSupportedException(
+        "SimpleORM does not support IQueryProvider. " +
+        "Use StaticSet methods directly (WhereAsync, ToListAsync, FirstOrDefaultAsync, etc.) " +
+        "instead of LINQ query operators.");
+
+    IEnumerator<TEntity> IEnumerable<TEntity>.GetEnumerator() => throw new NotSupportedException(
+        "SimpleORM StaticSet does not support synchronous enumeration. " +
+        "Use ToListAsync() to retrieve entities asynchronously.");
+
+    IEnumerator IEnumerable.GetEnumerator() => throw new NotSupportedException(
+        "SimpleORM StaticSet does not support synchronous enumeration. " +
+        "Use ToListAsync() to retrieve entities asynchronously.");
 }
 
 // Simple state tracker (struct for zero allocation overhead)
-public readonly struct EntityEntry<T>(T entity, EntityState state, object?[]? originalValues = null, BitArray? modifiedProperties = null, DateTimeOffset snapshotTime = default)
+public readonly struct EntityEntry<T>(T entity, EntityState state, object?[]? originalValues = null, BitArray? modifiedProperties = null, DateTimeOffset snapshotTime = default) where T : class
 {
     public T Entity { get; } = entity;
     public EntityState State { get; } = state;
     public object?[]? OriginalValues { get; } = originalValues;
     public BitArray? ModifiedProperties { get; } = modifiedProperties;
     public DateTimeOffset SnapshotTime { get; } = snapshotTime;
+
+    /// <summary>
+    /// Gets the current values of the entity. This is the entity itself.
+    /// Provided for EF Core API compatibility.
+    /// </summary>
+    public T CurrentValues => Entity;
 }
 
 public enum EntityState { Unchanged, Added, Modified, Deleted }

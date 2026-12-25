@@ -1,5 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Linq.Expressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace SimpleORMDotNet;
 
@@ -27,6 +31,21 @@ public static class StaticSetExtensions
         {
             set.Add(entity);
         }
+    }
+
+    /// <summary>
+    /// Adds multiple entities to the set for insertion asynchronously.
+    /// Provided for EF Core API compatibility - internally calls AddRange synchronously.
+    /// Call SaveChangesAsync() to persist to the database.
+    /// </summary>
+    /// <typeparam name="T">Entity type</typeparam>
+    /// <param name="set">The StaticSet instance</param>
+    /// <param name="entities">Entities to add</param>
+    /// <param name="ct">Cancellation token</param>
+    public static Task AddRangeAsync<T>(this StaticSet<T> set, IEnumerable<T> entities, CancellationToken ct = default) where T : class
+    {
+        AddRange(set, entities);
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -194,5 +213,59 @@ public static class StaticSetExtensions
 
         var results = await set.WhereAsync(predicate, ct);
         return results.Count;
+    }
+
+    /// <summary>
+    /// Returns a no-tracking query result. Entities returned from queries on this set won't be tracked by the ChangeTracker.
+    /// This improves performance for read-only scenarios where you don't need to detect or save changes.
+    /// Note: Calling Add/Update/Remove will still work, but queried entities won't be automatically tracked.
+    /// </summary>
+    /// <typeparam name="T">Entity type</typeparam>
+    /// <param name="set">The StaticSet instance</param>
+    /// <returns>The same StaticSet instance with tracking disabled</returns>
+    public static StaticSet<T> AsNoTracking<T>(this StaticSet<T> set) where T : class
+    {
+        if (set == null) throw new ArgumentNullException(nameof(set));
+        set.IsTrackingEnabled = false;
+        return set;
+    }
+
+    /// <summary>
+    /// Returns the first element that matches the predicate, or null if no match.
+    /// Provided for IQueryable compatibility.
+    /// </summary>
+    public static async Task<T?> FirstOrDefaultAsync<T>(this IQueryable<T> source, Expression<Func<T, bool>> predicate, CancellationToken ct = default) where T : class
+    {
+        if (source is StaticSet<T> set)
+        {
+            return await set.WhereAsync(predicate, ct).ContinueWith(t => t.Result.FirstOrDefault(), ct);
+        }
+        throw new NotSupportedException("FirstOrDefaultAsync only supported on StaticSet<T>");
+    }
+
+    /// <summary>
+    /// Returns the first element, or null if sequence is empty.
+    /// Provided for IQueryable compatibility.
+    /// </summary>
+    public static async Task<T?> FirstOrDefaultAsync<T>(this IQueryable<T> source, CancellationToken ct = default) where T : class
+    {
+        if (source is StaticSet<T> set)
+        {
+            return await set.ToListAsync(ct).ContinueWith(t => t.Result.FirstOrDefault(), ct);
+        }
+        throw new NotSupportedException("FirstOrDefaultAsync only supported on StaticSet<T>");
+    }
+
+    /// <summary>
+    /// Converts IQueryable to List asynchronously.
+    /// Provided for IQueryable compatibility.
+    /// </summary>
+    public static async Task<List<T>> ToListAsync<T>(this IQueryable<T> source, CancellationToken ct = default) where T : class
+    {
+        if (source is StaticSet<T> set)
+        {
+            return await set.ToListAsync(ct);
+        }
+        throw new NotSupportedException("ToListAsync only supported on StaticSet<T>");
     }
 }

@@ -11,8 +11,10 @@ namespace SimpleORMDotNet.Core;
 
 /// <summary>
 /// Translates a LINQ expression tree into a SQL WHERE clause and parameter list.
+/// This class must be public because source-generated code needs to access it from consuming assemblies.
 /// </summary>
-internal sealed class QueryTranslator<T> : ExpressionVisitor
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public sealed class QueryTranslator<T> : ExpressionVisitor
 {
     private readonly StringBuilder _whereBuilder = new();
     private readonly List<object?> _parameters = new();
@@ -120,6 +122,96 @@ internal sealed class QueryTranslator<T> : ExpressionVisitor
             return node;
         }
         return base.VisitUnary(node);
+    }
+
+    protected override Expression VisitMethodCall(MethodCallExpression node)
+    {
+        // Handle Functions.Like() calls
+        if (node.Method.DeclaringType?.Name == "Functions" && node.Method.Name == "Like")
+        {
+            // Functions.Like(property, pattern) or Functions.Like(property, pattern, escapeChar)
+            if (node.Arguments.Count >= 2)
+            {
+                var matchExpression = node.Arguments[0];
+                var patternExpression = node.Arguments[1];
+
+                // Get column name
+                string? column = null;
+                if (IsEntityProperty(matchExpression))
+                {
+                    column = GetColumnName((MemberExpression)matchExpression);
+                }
+                else
+                {
+                    throw new NotSupportedException("Functions.Like() first argument must be an entity property");
+                }
+
+                // Get pattern value
+                object? pattern = EvaluateExpression(patternExpression);
+
+                _whereBuilder.Append(column);
+                _whereBuilder.Append(" LIKE ");
+                AppendParameter(pattern);
+
+                // Handle optional escape character
+                if (node.Arguments.Count == 3)
+                {
+                    object? escapeChar = EvaluateExpression(node.Arguments[2]);
+                    _whereBuilder.Append(" ESCAPE ");
+                    AppendParameter(escapeChar);
+                }
+
+                return node;
+            }
+        }
+
+        // Handle string.Contains() - translate to LIKE
+        if (node.Method.Name == "Contains" && node.Method.DeclaringType == typeof(string))
+        {
+            // property.Contains(value) => property LIKE '%value%'
+            if (node.Object != null && IsEntityProperty(node.Object))
+            {
+                string column = GetColumnName((MemberExpression)node.Object);
+                object? value = EvaluateExpression(node.Arguments[0]);
+
+                _whereBuilder.Append(column);
+                _whereBuilder.Append(" LIKE ");
+                AppendParameter($"%{value}%");
+                return node;
+            }
+        }
+
+        // Handle string.StartsWith() - translate to LIKE
+        if (node.Method.Name == "StartsWith" && node.Method.DeclaringType == typeof(string))
+        {
+            if (node.Object != null && IsEntityProperty(node.Object))
+            {
+                string column = GetColumnName((MemberExpression)node.Object);
+                object? value = EvaluateExpression(node.Arguments[0]);
+
+                _whereBuilder.Append(column);
+                _whereBuilder.Append(" LIKE ");
+                AppendParameter($"{value}%");
+                return node;
+            }
+        }
+
+        // Handle string.EndsWith() - translate to LIKE
+        if (node.Method.Name == "EndsWith" && node.Method.DeclaringType == typeof(string))
+        {
+            if (node.Object != null && IsEntityProperty(node.Object))
+            {
+                string column = GetColumnName((MemberExpression)node.Object);
+                object? value = EvaluateExpression(node.Arguments[0]);
+
+                _whereBuilder.Append(column);
+                _whereBuilder.Append(" LIKE ");
+                AppendParameter($"%{value}");
+                return node;
+            }
+        }
+
+        return base.VisitMethodCall(node);
     }
 
     private (string? leftColumn, object? leftValue, string? rightColumn, object? rightValue) ExtractColumnsAndValues(BinaryExpression node)

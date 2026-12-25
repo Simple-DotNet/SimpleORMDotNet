@@ -25,7 +25,7 @@ internal sealed class CouchRawConnection : DatabaseConnection
     public override string DatabaseName => _raw.DatabaseName;
     public override string ServerVersion => _raw.ServerVersion;
 
-    public override Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public override Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
         => _raw.ExecuteNonQueryAsync(sql, parameters, ct);
 
     public override Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct)

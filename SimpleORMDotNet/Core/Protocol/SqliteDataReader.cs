@@ -26,6 +26,8 @@ internal sealed class SqliteDataReader : IDataReader
 
     public int FieldCount => 0;
 
+    public string GetName(int ordinal) => $"Column{ordinal}";
+
     public void Dispose() { }
     public async ValueTask DisposeAsync() => await ValueTask.CompletedTask;
 }

@@ -39,7 +39,7 @@ public abstract class DatabaseConnection : IDatabaseConnection
     public virtual string DatabaseName => "Unknown";
     public virtual string ServerVersion => "Unknown";
 
-    public abstract Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct);
+    public abstract Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct);
     public abstract Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct);
     public virtual Task BeginTransactionAsync(CancellationToken ct) => Task.CompletedTask;
     public virtual Task CommitAsync(CancellationToken ct) => Task.CompletedTask;
@@ -79,7 +79,7 @@ internal sealed class SqliteConnection : DatabaseConnection
     public override string DatabaseName => _raw.DatabaseName;
     public override string ServerVersion => _raw.ServerVersion;
 
-    public override Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public override Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
         => _raw.ExecuteNonQueryAsync(sql, parameters, ct);
 
     public override Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct)
@@ -125,7 +125,7 @@ internal sealed class PostgresConnection : DatabaseConnection
     public override string DatabaseName => _raw.DatabaseName;
     public override string ServerVersion => _raw.ServerVersion;
 
-    public override Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public override Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
         => _raw.ExecuteNonQueryAsync(sql, parameters, ct);
 
     public override Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct)
@@ -172,7 +172,7 @@ internal sealed class MySqlRawConnection : DatabaseConnection
     public override string DatabaseName => _raw.DatabaseName;
     public override string ServerVersion => _raw.ServerVersion;
 
-    public override Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public override Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
         => _raw.ExecuteNonQueryAsync(sql, parameters, ct);
 
     public override Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct)

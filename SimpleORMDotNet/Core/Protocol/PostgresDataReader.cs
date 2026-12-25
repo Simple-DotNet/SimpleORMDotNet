@@ -47,6 +47,12 @@ internal sealed class PostgresDataReader : IDataReader
 
     public int FieldCount => _fieldCount;
 
+    public string GetName(int ordinal)
+    {
+        // TODO: Store actual column names from RowDescription message
+        return $"Column{ordinal}";
+    }
+
     public void Dispose() { }
     public async ValueTask DisposeAsync() => await ValueTask.CompletedTask;
 }

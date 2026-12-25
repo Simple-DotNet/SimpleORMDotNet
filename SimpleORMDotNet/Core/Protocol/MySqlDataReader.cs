@@ -131,6 +131,8 @@ internal sealed class MySqlDataReader : IDataReader
         return (T)Convert.ChangeType(value, typeof(T));
     }
 
+    public string GetName(int ordinal) => $"Column{ordinal}";
+
     public void Dispose() { }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

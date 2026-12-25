@@ -69,15 +69,15 @@ internal sealed class ElasticsearchConnection : IDatabaseConnection
         return new ElasticsearchDataReader(result);
     }
 
-    public async Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public async Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
     {
         // For INSERT/UPDATE/DELETE operations, we need to translate to Elasticsearch API calls
         // This is a simplified implementation - production would need full SQL parser
 
-        // For now, execute as query
+        // For now, execute as query and return 1 to indicate success
         var result = await _client.ExecuteSqlQueryAsync(sql, ct);
         result.Dispose();
-        await Task.CompletedTask;
+        return 1;
     }
 
     public async Task<object?> ExecuteScalarAsync(string sql, object?[] parameters, CancellationToken ct)

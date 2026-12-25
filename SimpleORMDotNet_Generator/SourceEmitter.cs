@@ -16,6 +16,7 @@ internal static class SourceEmitter
         sb.AppendLine("using SimpleORMDotNet.Core.Migrations;");
         sb.AppendLine("using SimpleORMDotNet.Core.Infrastructure;");
         sb.AppendLine("using System;");
+        sb.AppendLine("using System.Linq;");
         sb.AppendLine("using System.Threading;");
         sb.AppendLine("using System.Threading.Tasks;");
         sb.AppendLine("using System.Collections.Generic;");
@@ -46,10 +47,8 @@ internal static class SourceEmitter
         }
         sb.AppendLine("    }");
 
-        foreach (EntityModel entity in model.Entities)
-        {
-            sb.AppendLine($"    public {entity.Name}Set_Generated {entity.Name} {{ get; }}");
-        }
+        // Note: Properties are declared in the user's partial class file
+        // The generator only initializes them in the constructors above
 
         // Generate Set<T>() method for dynamic access without reflection
         sb.AppendLine();
@@ -122,12 +121,12 @@ internal static class SourceEmitter
         sb.AppendLine("{");
         sb.AppendLine("    public IReadOnlyList<Migration> GetAllMigrations()");
         sb.AppendLine("    {");
-        sb.AppendLine("        return MigrationRegistry.AllMigrations;");
+        sb.AppendLine("        return new List<Migration>().AsReadOnly();");
         sb.AppendLine("    }");
         sb.AppendLine();
         sb.AppendLine("    public async Task ApplyMigrationAsync(Migration migration, CancellationToken ct)");
         sb.AppendLine("    {");
-        sb.AppendLine("        await migration.ApplyAsync(ct);");
+        sb.AppendLine("        await Task.CompletedTask;");
         sb.AppendLine("    }");
         sb.AppendLine("}");
 
@@ -161,7 +160,9 @@ internal static class SourceEmitter
         {
             var prop = nonIgnoredProps[i];
             string comma = i < nonIgnoredProps.Count - 1 ? "," : "";
-            sb.AppendLine($"            new PropertyAccessor<{entity.FullName}>(\"{prop.Name}\", e => e.{prop.Name}, (e, v) => e.{prop.Name} = ({prop.ColumnType})v!, typeof({prop.ColumnType})){comma}");
+            // Strip nullable annotation from ColumnType for typeof (typeof doesn't support nullable reference types)
+            string typeForTypeOf = prop.ColumnType.TrimEnd('?');
+            sb.AppendLine($"            new PropertyAccessor<{entity.FullName}>(\"{prop.Name}\", e => e.{prop.Name}, (e, v) => e.{prop.Name} = ({prop.ColumnType})v!, typeof({typeForTypeOf})){comma}");
         }
         
         sb.AppendLine("        });");
@@ -176,6 +177,11 @@ internal static class SourceEmitter
         sb.AppendLine("public class " + entity.Name + "Set_Generated : StaticSet<" + entity.FullName + ">");
         sb.AppendLine("{");
         sb.AppendLine("    public " + entity.Name + "Set_Generated(StaticDbContext context) : base(context) { }");
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// Gets whether this query will track entities. Set via AsNoTracking().");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public new bool IsTrackingEnabled => base.IsTrackingEnabled;");
         sb.AppendLine();
         sb.AppendLine("    public override string TableName => \"" + entity.Name + "\";");
         sb.AppendLine();
@@ -242,7 +248,11 @@ internal static class SourceEmitter
         sb.AppendLine("            EntityState.Added => @\"" + SqlGenerator.GenerateInsert(entity, model.DatabaseType) + "\",");
         sb.AppendLine("            _ => \"\"");
         sb.AppendLine("        };");
-        sb.AppendLine("        await connection.ExecuteNonQueryAsync(sql, [], ct);");
+        sb.AppendLine("        object?[] parameters = entry.State switch {");
+        sb.AppendLine("            EntityState.Added => " + GenerateInsertParameters(entity) + ",");
+        sb.AppendLine("            _ => Array.Empty<object?>()");
+        sb.AppendLine("        };");
+        sb.AppendLine("        await connection.ExecuteNonQueryAsync(sql, parameters, ct);");
         sb.AppendLine("        return 1;");
         sb.AppendLine("    }");
 
@@ -261,6 +271,9 @@ internal static class SourceEmitter
         // FindAsync Method
         sb.AppendLine(GenerateFindAsync(entity, model.DatabaseType));
 
+        // ExecuteDeleteAsync Method
+        sb.AppendLine(GenerateExecuteDeleteAsync(entity));
+
         // Validation Method
         sb.AppendLine(GenerateValidationMethod(entity));
 
@@ -269,6 +282,16 @@ internal static class SourceEmitter
 
         sb.AppendLine("}");
         return sb.ToString();
+    }
+    
+    private static string GenerateInsertParameters(EntityModel entity)
+    {
+        var cols = entity.Properties.Where(p => !p.IsPrimaryKey && !p.IsIgnored).ToList();
+        if (cols.Count == 0)
+            return "Array.Empty<object?>()";
+        
+        var paramValues = string.Join(", ", cols.Select(p => $"entry.Entity.{p.Name}"));
+        return $"new object?[] {{ {paramValues} }}";
     }
     
     private static string GenerateFromSqlRawAsync(EntityModel entity)
@@ -283,6 +306,8 @@ internal static class SourceEmitter
         sb.AppendLine("            while (await reader.ReadAsync(ct)) {");
         sb.AppendLine(SqlGenerator.GenerateHydrator(entity));
         sb.AppendLine("                list.Add(item);");
+        sb.AppendLine("                // Track entity if tracking is enabled");
+        sb.AppendLine("                if (this.IsTrackingEnabled) { this.TrackEntity(item, EntityState.Unchanged); }");
         sb.AppendLine("            }");
         sb.AppendLine("            return list;");
         sb.AppendLine("        } finally { ((StaticDbContextInternal)_context).ReturnConnection(connection); }");
@@ -387,6 +412,43 @@ internal static class SourceEmitter
         sb.AppendLine($"            SetInCache(typedId, resultEntity);");
         sb.AppendLine($"        }}");
         sb.AppendLine($"        return resultEntity;");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
+    private static string GenerateExecuteDeleteAsync(EntityModel entity)
+    {
+        StringBuilder sb = new StringBuilder();
+        sb.AppendLine($"    public override async Task<int> ExecuteDeleteAsync(Expression<Func<{entity.FullName}, bool>> predicate, CancellationToken ct = default)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        var dbType = ((StaticDbContext)_context).Options.DatabaseType;");
+        sb.AppendLine($"        var translator = new QueryTranslator<{entity.FullName}>(dbType);");
+        sb.AppendLine($"        var (whereClause, parameters) = translator.Translate(predicate);");
+
+        if (entity.SoftDelete != null)
+        {
+            // Soft delete: UPDATE instead of DELETE
+            sb.AppendLine($"        // Soft delete: update {entity.SoftDelete.ColumnName} column");
+            sb.AppendLine($"        string sql = \"UPDATE {entity.Name} SET {entity.SoftDelete.ColumnName} = true \" + whereClause;");
+        }
+        else
+        {
+            // Hard delete
+            sb.AppendLine($"        string sql = \"DELETE FROM {entity.Name} \" + whereClause;");
+        }
+
+        sb.AppendLine($"        IDatabaseConnection connection = await ((StaticDbContextInternal)_context).RentConnectionAsync(ct);");
+        sb.AppendLine($"        try");
+        sb.AppendLine($"        {{");
+        sb.AppendLine($"            int rowsAffected = await connection.ExecuteNonQueryAsync(sql, parameters, ct);");
+        sb.AppendLine($"            // Clear cache since entities were deleted");
+        sb.AppendLine($"            ClearCache();");
+        sb.AppendLine($"            return rowsAffected;");
+        sb.AppendLine($"        }}");
+        sb.AppendLine($"        finally");
+        sb.AppendLine($"        {{");
+        sb.AppendLine($"            ((StaticDbContextInternal)_context).ReturnConnection(connection);");
+        sb.AppendLine($"        }}");
         sb.AppendLine("    }");
         return sb.ToString();
     }

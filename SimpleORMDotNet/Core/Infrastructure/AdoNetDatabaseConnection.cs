@@ -41,10 +41,10 @@ public abstract class AdoNetDatabaseConnection : DatabaseConnection
     protected DbConnection Connection => _connection;
 
     /// <inheritdoc />
-    public override async Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public override async Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
     {
         using var command = CreateCommand(sql, parameters);
-        await command.ExecuteNonQueryAsync(ct);
+        return await command.ExecuteNonQueryAsync(ct);
     }
 
     /// <inheritdoc />
@@ -134,6 +134,8 @@ public abstract class AdoNetDatabaseConnection : DatabaseConnection
         public async Task<bool> ReadAsync(CancellationToken ct) => await _reader.ReadAsync(ct);
 
         public T GetValue<T>(int ordinal) => (T)_reader.GetValue(ordinal);
+
+        public string GetName(int ordinal) => _reader.GetName(ordinal);
 
         public void Dispose()
         {

@@ -48,17 +48,17 @@ internal static class SqlGenerator
     public static string GenerateHydrator(EntityModel entity)
     {
         StringBuilder sb = new StringBuilder();
-        sb.AppendLine($"            {entity.FullName} item = new {entity.FullName}();");
-    
+        sb.AppendLine($"                {entity.FullName} item = new {entity.FullName}();");
+
         var mappedProps = entity.Properties.Where(p => !p.IsIgnored).ToList();
         for (int i = 0; i < mappedProps.Count; i++)
         {
             PropertyModel prop = mappedProps[i];
             // Using our new IDataReader.GetValue<T>
-            sb.AppendLine($"            item.{prop.Name} = reader.GetValue<{prop.ColumnType}>({i});");
+            sb.AppendLine($"                item.{prop.Name} = reader.GetValue<{prop.ColumnType}>({i});");
         }
-    
-        sb.AppendLine("            return item;");
+
+        // Don't return here - caller will add item to list and continue loop
         return sb.ToString();
     }
 }

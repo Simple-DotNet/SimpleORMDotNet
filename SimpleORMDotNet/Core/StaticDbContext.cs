@@ -8,7 +8,12 @@ using System.Text;
 
 namespace SimpleORMDotNet; // Moved to root for better UX
 
-internal interface StaticDbContextInternal
+/// <summary>
+/// Internal interface for connection pooling. Do not implement this interface directly.
+/// This interface must be public because source-generated code needs to access it from consuming assemblies.
+/// </summary>
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public interface StaticDbContextInternal
 {
     Task<IDatabaseConnection> RentConnectionAsync(CancellationToken ct);
     void ReturnConnection(IDatabaseConnection connection);
@@ -16,8 +21,25 @@ internal interface StaticDbContextInternal
 
 public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbContextInternal
 {
-    async Task<IDatabaseConnection> StaticDbContextInternal.RentConnectionAsync(CancellationToken ct) => await _pool.RentAsync(ct);
-    void StaticDbContextInternal.ReturnConnection(IDatabaseConnection connection) => _pool.Return(connection);
+    async Task<IDatabaseConnection> StaticDbContextInternal.RentConnectionAsync(CancellationToken ct)
+    {
+        // If there's a held connection (from OpenConnectionAsync), use it
+        if (_heldConnection != null)
+        {
+            return _heldConnection;
+        }
+        return await _pool.RentAsync(ct);
+    }
+
+    void StaticDbContextInternal.ReturnConnection(IDatabaseConnection connection)
+    {
+        // Don't return held connections to the pool - they stay held until closed or disposed
+        if (_heldConnection != null && ReferenceEquals(connection, _heldConnection))
+        {
+            return;
+        }
+        _pool.Return(connection);
+    }
     private static readonly ConcurrentDictionary<string, ConnectionPool> _pools = new();
     
     private readonly List<IStaticSet> _dirtySets = new List<IStaticSet>();
@@ -25,6 +47,7 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
     private readonly DbContextOptions _options;
     private readonly ConnectionPool _pool;
     private IDatabaseConnection? _currentTransaction;
+    private IDatabaseConnection? _heldConnection;
     private bool _migrationExecuted = false;
     private IAuditProvider? _auditProvider;
 
@@ -352,11 +375,39 @@ public abstract class StaticDbContext : IDisposable, IAsyncDisposable, StaticDbC
 
     public void Dispose()
     {
+        // Return held connection to pool if it exists
+        if (_heldConnection != null)
+        {
+            _pool.Return(_heldConnection);
+            _heldConnection = null;
+        }
+
+        // Return transaction connection to pool if it exists
+        if (_currentTransaction != null)
+        {
+            _pool.Return(_currentTransaction);
+            _currentTransaction = null;
+        }
+
         GC.SuppressFinalize(this);
     }
 
     public async ValueTask DisposeAsync()
     {
+        // Return held connection to pool if it exists
+        if (_heldConnection != null)
+        {
+            _pool.Return(_heldConnection);
+            _heldConnection = null;
+        }
+
+        // Return transaction connection to pool if it exists
+        if (_currentTransaction != null)
+        {
+            _pool.Return(_currentTransaction);
+            _currentTransaction = null;
+        }
+
         await ValueTask.CompletedTask;
         GC.SuppressFinalize(this);
     }

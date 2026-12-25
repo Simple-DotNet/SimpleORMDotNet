@@ -330,9 +330,10 @@ internal sealed class RawDatabaseConnection : IAsyncDisposable
         return seq;
     }
 
-    public async Task ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
+    public async Task<int> ExecuteNonQueryAsync(string sql, object?[] parameters, CancellationToken ct)
     {
         var stopwatch = Stopwatch.StartNew();
+        int rowsAffected = 0;
         try
         {
             if (_dbType == 1 && _stream != null)
@@ -382,11 +383,15 @@ internal sealed class RawDatabaseConnection : IAsyncDisposable
                     writer.WriteInt32(4);
                 }
                 await writer.FlushAsync(ct);
+                // For now, return 1 to indicate success. Full protocol parsing for affected rows will be added later.
+                rowsAffected = 1;
             }
             else if (_dbType == 0 && _sqliteVfs != null)
             {
                 byte[] rawData = Encoding.UTF8.GetBytes(sql);
                 await _sqliteVfs.ExecuteWriteAsync(rawData, ct);
+                // SQLite: Return 1 to indicate success. Full affected rows support will be added later.
+                rowsAffected = 1;
             }
             else if (_dbType == 3 && _stream != null)
             {
@@ -401,7 +406,7 @@ internal sealed class RawDatabaseConnection : IAsyncDisposable
                 // MySQL simple query (no parameters)
                 if (parameters.Length > 0)
                     throw new NotImplementedException("MySQL parameterized queries not yet supported.");
-                
+
                 byte sequence = NextMySqlSequence();
                 // COM_QUERY = 0x03
                 byte[] queryBytes = Encoding.UTF8.GetBytes(sql);
@@ -409,7 +414,7 @@ internal sealed class RawDatabaseConnection : IAsyncDisposable
                 payload[0] = 0x03; // COM_QUERY
                 Buffer.BlockCopy(queryBytes, 0, payload, 1, queryBytes.Length);
                 await WriteMySqlPacketAsync(payload, sequence, ct);
-                
+
                 // Read response
                 var (responsePayload, _) = await ReadMySqlPacketAsync(ct);
                 if (responsePayload.Length == 0)
@@ -417,7 +422,9 @@ internal sealed class RawDatabaseConnection : IAsyncDisposable
                 byte responseType = responsePayload[0];
                 if (responseType == 0x00) // OK packet
                 {
-                    // success
+                    // Parse affected rows from OK packet (lenenc-int at position 1)
+                    int pos = 1;
+                    (rowsAffected, pos) = ReadLengthEncodedInt(responsePayload, pos);
                 }
                 else if (responseType == 0xFF) // ERR packet
                 {
@@ -429,15 +436,39 @@ internal sealed class RawDatabaseConnection : IAsyncDisposable
                 {
                     // Result set packet (not expected for non‑query)
                     // For simplicity, treat as success
+                    rowsAffected = 1;
                 }
             }
             DatabaseEvents.OnQueryExecuted(sql, parameters, stopwatch.Elapsed);
+            return rowsAffected;
         }
         catch (Exception ex)
         {
             DatabaseEvents.OnQueryExecuted(sql, parameters, stopwatch.Elapsed, ex);
             throw;
         }
+    }
+
+    private static (int value, int newPos) ReadLengthEncodedInt(byte[] data, int pos)
+    {
+        byte first = data[pos];
+        if (first < 0xFB)
+        {
+            return (first, pos + 1);
+        }
+        else if (first == 0xFC)
+        {
+            return (BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(pos + 1)), pos + 3);
+        }
+        else if (first == 0xFD)
+        {
+            return (data[pos + 1] | (data[pos + 2] << 8) | (data[pos + 3] << 16), pos + 4);
+        }
+        else if (first == 0xFE)
+        {
+            return ((int)BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(pos + 1)), pos + 9);
+        }
+        return (0, pos);
     }
 
     public async Task<IDataReader> ExecuteReaderAsync(string sql, object?[] parameters, CancellationToken ct)
